@@ -76,7 +76,10 @@ export async function openEmbedded(dir?: string): Promise<Db> {
 
 async function openHosted(url: string): Promise<Db> {
   const { default: pg } = await import('pg');
+  const { attachDatabasePool } = await import('@vercel/functions');
   const pool = new pg.Pool({ connectionString: url, max: 5 });
+  // Close idle connections before a hosted instance is paused. Does nothing elsewhere.
+  attachDatabasePool(pool);
   // Serialise first-run table creation across server instances.
   const setup = await pool.connect();
   try {
