@@ -2,8 +2,23 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, useAction, useLive } from './client';
-import { PlantArt } from './PlantArt';
-import { Kolam } from './ui';
+import { PlantStage } from './PlantStage';
+import type { SceneInput } from './plant3d/scene';
+
+const SHOWN: SceneInput = {
+  stage: 'fresh',
+  mood: 'cheerful',
+  flowersShown: true,
+  branches: [
+    { memberId: 'a', colour: '#e5316f', name: null, leaves: 11 },
+    { memberId: 'b', colour: '#f7a81b', name: null, leaves: 9 },
+  ],
+  blooms: [
+    { id: '1', memberId: 'a', colours: ['#e5316f', '#f7a81b'], special: false, open: true },
+    { id: '2', memberId: 'b', colours: ['#f7a81b', '#e5316f'], special: true, open: true },
+    { id: '3', memberId: 'a', colours: ['#e5316f'], special: false, open: false },
+  ],
+};
 
 export function Home() {
   const { data: plants, error } = useLive<{ id: string; name: string; sample: boolean }[]>('plants', 15_000);
@@ -23,25 +38,9 @@ export function Home() {
             <p>Make time for your people. Watch your shared plant bloom.</p>
           </div>
         </div>
-        <div className="stage">
-          <PlantArt
-            title="A potted plant with two branches, each tied with its owner's thread, and flowers in both colours"
-            droop={0} dryness={0} bloom={1} mood="cheerful"
-            branches={[
-              { memberId: 'a', colour: '#e5316f', name: null, leaves: 9 },
-              { memberId: 'b', colour: '#f7a81b', name: null, leaves: 6 },
-            ]}
-            blooms={[
-              { id: '1', memberId: 'a', colours: ['#e5316f', '#f7a81b'], special: false, open: true },
-              { id: '2', memberId: 'b', colours: ['#f7a81b', '#e5316f'], special: true, open: true },
-              { id: '3', memberId: 'a', colours: ['#e5316f'], special: false, open: false },
-            ]}
-          />
-        </div>
-        <div className="skirting" />
+        <PlantStage title="A potted plant with two branches, each tied with its owner's thread, and flowers in both colours" {...SHOWN} />
       </section>
       <section className="floor">
-        <Kolam />
         <div className="stack">
           {error && !plants && <p className="error" role="alert">{error.message}</p>}
           {!!plants?.length && (

@@ -26,6 +26,10 @@ To see two people join, open the invitation link in a second browser or a privat
 | `npm run check:sarvam` | Makes one real call to each Sarvam product |
 | `npm run build && npm start`, then `node scripts/walkthrough.mjs` | Drives two browsers through the whole demo and saves pictures |
 
+## The plant
+
+The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and floor are all made in code (`components/plant3d`), so the app downloads no models or pictures. Brush the leaves, tap a flower to see who talked and when, tap a thread to see whose branch it is, pat the pot, or drag to turn it. It moves less when the phone asks for reduced motion, lowers its detail when a phone struggles, and falls back to a drawn plant where 3D is not available.
+
 ## How Sarvam is used
 
 After a conversation, a person can record a note of about 20 seconds.

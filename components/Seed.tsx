@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { InviteView } from '@/lib/service';
 import { api, useAction, useLive } from './client';
-import { PlantArt } from './PlantArt';
-import { ColourPicker, Kolam } from './ui';
+import { PlantStage } from './PlantStage';
+import { ColourPicker } from './ui';
 
 export function Seed({ token }: { token: string }) {
   const { data: v, error, refresh } = useLive<InviteView>(`invites/${token}`);
@@ -38,13 +38,9 @@ export function Seed({ token }: { token: string }) {
     <main className="house split">
       <section className="wall">
         <div className="wall-head"><div><h1>{words.h}</h1><p role="status">{words.p}</p></div></div>
-        <div className="stage">
-          <PlantArt title="A pot with a small new sprout" droop={0} dryness={0} bloom={0} branches={[]} blooms={[]} mood={v?.state === 'waiting' ? 'hopeful' : 'cheerful'} />
-        </div>
-        <div className="skirting" />
+        <PlantStage title="A pot with a small new sprout" stage="fresh" flowersShown branches={[]} blooms={[]} mood={v?.state === 'waiting' ? 'hopeful' : 'cheerful'} />
       </section>
       <section className="floor">
-        <Kolam />
         <div className="stack">
           {error && !v && <p className="error" role="alert">{error.message}</p>}
           {v?.state === 'open' && (

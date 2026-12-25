@@ -49,31 +49,6 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** White rice-flour lines round a row of dots, drawn as if on the floor. */
-export function Kolam() {
-  const rows = [
-    { y: 18, step: 46, h: 11, r: 2.4 },
-    { y: 44, step: 62, h: 15, r: 3.2 },
-    { y: 78, step: 84, h: 20, r: 4.2 },
-  ];
-  return (
-    <svg className="kolam" viewBox="-400 0 800 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      {rows.map(({ y, step, h, r }) =>
-        Array.from({ length: Math.ceil(860 / step) + 1 }, (_, i) => {
-          const x = (i - Math.round(430 / step)) * step;
-          const w = step / 2;
-          return (
-            <g key={`${y}${i}`} fill="none" stroke="#fff3e4" strokeWidth={r * 0.8}>
-              <path d={`M${x - w} ${y}Q${x} ${y - h * 1.7} ${x + w} ${y}Q${x} ${y + h * 1.7} ${x - w} ${y}`} />
-              <ellipse cx={x} cy={y} rx={r} ry={r * 0.6} fill="#fff3e4" stroke="none" />
-            </g>
-          );
-        }),
-      )}
-    </svg>
-  );
-}
-
 export function FlowerIcon({ colours, special = false, open = true }: { colours: string[]; special?: boolean; open?: boolean }) {
   return (
     <svg viewBox="-36 -36 72 72" aria-hidden="true">

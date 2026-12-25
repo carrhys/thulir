@@ -1,21 +1,15 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { hexOf } from '@/lib/colours';
-import type { Kind, Stage } from '@/lib/plant';
+import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
-import { api, skipped, useAction, useLive, useTween } from './client';
-import { PlantArt } from './PlantArt';
+import { api, skipped, useAction, useLive } from './client';
+import { PlantStage } from './PlantStage';
+import type { Splash, Touched } from './plant3d/scene';
 import { CallSheet, FlowersSheet, LogSheet, PeopleSheet } from './sheets';
 import { NoteSheet, readAloud } from './NoteSheet';
-import { Icon, Kolam } from './ui';
-
-const POSE: Record<Stage, { droop: number; dryness: number }> = {
-  fresh: { droop: 0, dryness: 0 },
-  asleep: { droop: 0.4, dryness: 0 },
-  faded: { droop: 0.58, dryness: 0.45 },
-  dry: { droop: 0.85, dryness: 1 },
-};
+import { Icon } from './ui';
 
 /** The plant is only ever cheerful, hopeful or sleepy. It never blames anyone. */
 function plantWords(v: PlantView): string {
@@ -41,6 +35,25 @@ export function PlantScreen({ id }: { id: string }) {
   const [called, setCalled] = useState<string | null>(null);
   const [, redraw] = useState(0);
   const act = useAction();
+  const [splash, setSplash] = useState<{ kind: Splash; n: number } | null>(null);
+  const play = (kind: Splash) => setSplash((s) => ({ kind, n: (s?.n ?? 0) + 1 }));
+
+  // Growth from the other phone gets the same moment as growth from this one.
+  const seen = useRef<{ leaves: number; colours: number; flowers: number } | null>(null);
+  useEffect(() => {
+    if (!v) return;
+    const now = {
+      leaves: v.people.reduce((n, p) => n + p.leaves, 0),
+      flowers: v.flowers.length,
+      colours: v.flowers.reduce((n, f) => n + f.colours.length, 0),
+    };
+    const was = seen.current;
+    seen.current = now;
+    if (!was) return;
+    if (now.flowers > was.flowers) play('bud');
+    else if (now.colours > was.colours) play('flower');
+    else if (now.leaves > was.leaves) play('leaf');
+  }, [v]);
 
   useEffect(() => {
     if (!toast) return;
@@ -72,6 +85,10 @@ export function PlantScreen({ id }: { id: string }) {
       setCalled(null);
       setOpen(null);
       await refresh();
+      if (kind === 'attempt' && r.result === 'grew') {
+        scrollTo({ top: 0 });
+        play('water');
+      }
       setToast(
         r.result === 'already'
           ? 'Already counted today. Come back tomorrow for more.'
@@ -109,12 +126,10 @@ export function PlantScreen({ id }: { id: string }) {
           </div>
           <button className="round" onClick={() => setOpen('people')} aria-label="People and settings"><Icon name="people" /></button>
         </div>
-        <LivePlant v={v} />
-        <div className="skirting" />
+        <LivePlant v={v} splash={splash} />
       </section>
 
       <section className="floor">
-        <Kolam />
         <div className="stack">
           {v.sample && <p className="sample">This is a sample family. You are real; Amma, Appa and Meena are not.</p>}
           {error && <p className="error" role="alert">Not up to date. {error.message}</p>}
@@ -223,31 +238,40 @@ export function PlantScreen({ id }: { id: string }) {
   );
 }
 
-function LivePlant({ v }: { v: PlantView }) {
-  const pose = POSE[v.plant.stage];
-  const target = useMemo(() => {
-    const t: Record<string, number> = { droop: pose.droop, dryness: pose.dryness, bloom: v.plant.flowersShown ? 1 : 0 };
-    for (const p of v.people) t[`l${p.id}`] = p.leaves;
-    return t;
-  }, [v, pose]);
-  const n = useTween(target);
-  const people = v.people.filter((p) => p.status !== 'left' || p.leaves > 0);
+function LivePlant({ v, splash }: { v: PlantView; splash: { kind: Splash; n: number } | null }) {
+  const who = (id: string) => (id === v.me.id ? 'you' : (v.people.find((p) => p.id === id)?.name ?? 'someone who was here'));
+  const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const open = v.flowers.filter((f) => f.open).length;
   const title =
     `${v.name}, ${v.plant.stage}. ${v.people.reduce((s, p) => s + p.leaves, 0)} leaves, ` +
     `${open} ${open === 1 ? 'flower' : 'flowers'}${v.plant.flowersShown ? '' : ', closed for now'}, ${v.flowers.length - open} in bud.`;
+  const describe = (t: Touched) => {
+    if (t.kind === 'flower') {
+      const f = v.flowers.find((x) => x.id === t.id);
+      if (!f) return null;
+      const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${f.day}T00:00:00Z`));
+      const [a, b] = f.with === v.me.id ? [f.with, f.by] : [f.by, f.with];
+      return `${start(who(a))} and ${who(b)} ${f.special ? 'met' : 'talked'}, ${day}`;
+    }
+    if (t.kind === 'thread') return t.id === v.me.id ? 'Your branch' : `${start(who(t.id))}'s branch`;
+    return null;
+  };
   return (
-    <div className="stage">
-      <PlantArt
-        title={title}
-        droop={n.droop!} dryness={n.dryness!} bloom={n.bloom!} mood={v.plant.mood}
-        branches={people.map((p) => ({ memberId: p.id, colour: hexOf(p.colour), name: p.name, leaves: n[`l${p.id}`] ?? 0 }))}
-        blooms={v.flowers.map((f) => ({
-          id: f.id, memberId: f.by, special: f.special, open: f.open,
-          colours: f.colours.map((mid) => hexOf(v.people.find((p) => p.id === mid)?.colour ?? '')),
-        }))}
-      />
-    </div>
+    <PlantStage
+      title={title}
+      describe={describe}
+      splash={splash}
+      stage={v.plant.stage}
+      mood={v.plant.mood}
+      flowersShown={v.plant.flowersShown}
+      branches={v.people
+        .filter((p) => p.status !== 'left' || p.leaves > 0)
+        .map((p) => ({ memberId: p.id, colour: hexOf(p.colour), name: p.name, leaves: p.leaves }))}
+      blooms={v.flowers.map((f) => ({
+        id: f.id, memberId: f.by, special: f.special, open: f.open,
+        colours: f.colours.map((mid) => hexOf(v.people.find((p) => p.id === mid)?.colour ?? '')),
+      }))}
+    />
   );
 }
 
