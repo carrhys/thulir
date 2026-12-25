@@ -28,7 +28,7 @@ To see two people join, open the invitation link in a second browser or a privat
 
 ## Host it
 
-It runs on Vercel, close to a Postgres database in Singapore (`vercel.json`). Set `SARVAM_API_KEY` and `DATABASE_URL` in the Vercel project; the tables are created on the first visit. Every push to `main` goes live.
+It runs on Vercel, in the same US East region as its Neon Postgres database (`vercel.json`). Keep the two together: each page makes several lookups. Set `SARVAM_API_KEY` and `DATABASE_URL` in the Vercel project; the tables are created on the first visit. Every push to `main` goes live.
 
 ## The plant
 
