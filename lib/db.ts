@@ -1,0 +1,126 @@
+import { mkdirSync } from 'node:fs';
+
+/**
+ * One small query interface over two Postgres engines: a hosted one when
+ * DATABASE_URL is set, and an embedded one (PGlite) on a developer's machine.
+ * Times are stored as milliseconds in double precision so both return numbers.
+ */
+export interface Queryable {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+}
+export interface Db extends Queryable {
+  tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+}
+
+const SCHEMA = `
+create table if not exists devices (
+  id text primary key, token_hash text unique not null, created_at double precision not null);
+create table if not exists plants (
+  id text primary key, name text not null, circle text not null, rhythm text not null,
+  time_zone text not null, planted_at double precision not null,
+  demo boolean not null default false, sample boolean not null default false,
+  demo_offset double precision not null default 0);
+create table if not exists members (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  device_id text references devices(id), pending_device_id text references devices(id),
+  pending_name text, name text, colour text not null, status text not null,
+  joined_at double precision, left_at double precision, seq serial);
+create index if not exists members_plant on members(plant_id);
+create index if not exists members_device on members(device_id);
+create unique index if not exists members_colour on members(plant_id, colour) where status <> 'left';
+create table if not exists pauses (
+  id text primary key, member_id text not null references members(id) on delete cascade,
+  from_at double precision not null, to_at double precision);
+create unique index if not exists pauses_open on pauses(member_id) where to_at is null;
+create table if not exists invites (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  member_id text not null references members(id) on delete cascade,
+  created_by text not null references members(id) on delete cascade,
+  token_hash text unique not null, expires_at double precision not null,
+  accepted_at double precision, accepted_by text references devices(id), revoked boolean not null default false,
+  voice bytea, voice_type text);
+create table if not exists events (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  kind text not null, pair text not null, day text not null, at double precision not null,
+  by_member text not null references members(id), with_member text not null references members(id),
+  confirmed_at double precision, unique (plant_id, pair, kind, day));
+create table if not exists checks (
+  event_id text not null references events(id) on delete cascade,
+  member_id text not null references members(id) on delete cascade,
+  glad boolean, would_have boolean, primary key (event_id, member_id));
+create table if not exists notes (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  member_id text not null references members(id) on delete cascade,
+  device_id text not null references devices(id), about_member text references members(id),
+  transcript text not null, language text not null, follow_up text, answer text,
+  question text, source_words text, kind text, status text not null,
+  shared boolean not null default false, sample boolean not null default false,
+  created_at double precision not null);
+create table if not exists usage (
+  bucket text not null, day text not null, count integer not null, primary key (bucket, day));
+`;
+
+export async function openEmbedded(dir?: string): Promise<Db> {
+  const { PGlite } = await import('@electric-sql/pglite');
+  if (dir) mkdirSync(dir, { recursive: true });
+  const lite = dir ? new PGlite(dir) : new PGlite();
+  await lite.exec(SCHEMA);
+  return {
+    query: async <T>(sql: string, params: unknown[] = []) => (await lite.query<T>(sql, params)).rows,
+    tx: (fn) =>
+      lite.transaction((t) =>
+        fn({ query: async <T>(sql: string, params: unknown[] = []) => (await t.query<T>(sql, params)).rows }),
+      ) as Promise<never>,
+  };
+}
+
+async function openHosted(url: string): Promise<Db> {
+  const { default: pg } = await import('pg');
+  const pool = new pg.Pool({ connectionString: url, max: 5 });
+  // Serialise first-run table creation across server instances.
+  const setup = await pool.connect();
+  try {
+    await setup.query('begin');
+    await setup.query('select pg_advisory_xact_lock(730114)');
+    await setup.query(SCHEMA);
+    await setup.query('commit');
+  } catch (e) {
+    await setup.query('rollback');
+    throw e;
+  } finally {
+    setup.release();
+  }
+  return {
+    query: async <T>(sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows as T[],
+    tx: async (fn) => {
+      const c = await pool.connect();
+      try {
+        await c.query('begin');
+        const out = await fn({
+          query: async <T>(sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows as T[],
+        });
+        await c.query('commit');
+        return out;
+      } catch (e) {
+        await c.query('rollback');
+        throw e;
+      } finally {
+        c.release();
+      }
+    },
+  };
+}
+
+const held = globalThis as unknown as { thulirDb?: Promise<Db> };
+
+export function getDb(): Promise<Db> {
+  if (!held.thulirDb) {
+    const url = process.env.DATABASE_URL;
+    if (!url && process.env.VERCEL) {
+      return Promise.reject(new Error('DATABASE_URL is required when hosted: local files do not persist there.'));
+    }
+    held.thulirDb = url ? openHosted(url) : openEmbedded(process.env.THULIR_DATA_DIR ?? '.data/thulir');
+    held.thulirDb.catch(() => (held.thulirDb = undefined));
+  }
+  return held.thulirDb;
+}

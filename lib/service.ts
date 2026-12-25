@@ -1,0 +1,704 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { Db, Queryable } from './db';
+import { COLOURS } from './colours';
+import { UserError } from './errors';
+import {
+  DAY,
+  LEAVES,
+  isTalk,
+  localDay,
+  readPlant,
+  schedule,
+  type Kind,
+  type PlantEvent,
+  type Rhythm,
+  type Span,
+  type Stage,
+} from './plant';
+import * as sarvam from './sarvam';
+
+const INVITE_DAYS = 7;
+const MAX_FAMILY = 8;
+const MAX_AUDIO = 1_500_000;
+const AI_CALLS_PER_DEVICE = 60;
+const AI_CALLS_TOTAL = 1500;
+
+interface PlantRow {
+  id: string;
+  name: string;
+  circle: 'pair' | 'family';
+  rhythm: Rhythm;
+  time_zone: string;
+  planted_at: number;
+  demo: boolean;
+  sample: boolean;
+  demo_offset: number;
+}
+interface MemberRow {
+  id: string;
+  plant_id: string;
+  device_id: string | null;
+  pending_device_id: string | null;
+  pending_name: string | null;
+  name: string | null;
+  colour: string;
+  /** invited: no device yet. active: joined. left: gone, name erased. */
+  status: 'invited' | 'active' | 'left';
+  joined_at: number | null;
+  left_at: number | null;
+  seq: number;
+}
+interface EventRow {
+  id: string;
+  kind: Kind;
+  day: string;
+  at: number;
+  by_member: string;
+  with_member: string;
+  confirmed_at: number | null;
+}
+interface NoteRow {
+  id: string;
+  plant_id: string;
+  member_id: string;
+  device_id: string;
+  about_member: string | null;
+  transcript: string;
+  language: string;
+  follow_up: string | null;
+  answer: string | null;
+  question: string | null;
+  source_words: string | null;
+  kind: string | null;
+  status: 'follow_up' | 'suggested' | 'used' | 'dismissed';
+  shared: boolean;
+  sample: boolean;
+  created_at: number;
+}
+
+const id = () => randomBytes(12).toString('base64url');
+const secret = () => randomBytes(24).toString('base64url');
+export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
+const one = async <T>(q: Queryable, sql: string, params: unknown[] = []) => (await q.query<T>(sql, params))[0] ?? null;
+
+export function cleanText(value: unknown, what: string, max: number): string {
+  const s = typeof value === 'string' ? value.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
+  if (!s) throw new UserError(`Enter ${what}.`);
+  if (s.length > max) throw new UserError(`Keep ${what} under ${max} characters.`);
+  return s;
+}
+const oneOf = <T extends string>(value: unknown, options: readonly T[], what: string): T => {
+  if (!options.includes(value as T)) throw new UserError(`Choose ${what}.`);
+  return value as T;
+};
+const zone = (value: unknown): string => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: String(value) });
+    return String(value);
+  } catch {
+    return 'Asia/Kolkata';
+  }
+};
+
+/* ---------- Devices ---------- */
+
+export async function deviceFor(db: Queryable, token: string | undefined): Promise<string | null> {
+  if (!token) return null;
+  return (await one<{ id: string }>(db, 'select id from devices where token_hash = $1', [hash(token)]))?.id ?? null;
+}
+export async function newDevice(db: Queryable): Promise<{ id: string; token: string }> {
+  const d = { id: id(), token: secret() };
+  await db.query('insert into devices values ($1, $2, $3)', [d.id, hash(d.token), Date.now()]);
+  return d;
+}
+
+/* ---------- Access ---------- */
+
+async function open(q: Queryable, plantId: string, device: string | null, lock = false) {
+  const plant = await one<PlantRow>(q, `select * from plants where id = $1 ${lock ? 'for update' : ''}`, [plantId]);
+  const me =
+    plant && device
+      ? await one<MemberRow>(q, `select * from members where plant_id = $1 and device_id = $2 and status = 'active'`, [
+          plantId,
+          device,
+        ])
+      : null;
+  // The same answer whether the plant is missing or private.
+  if (!plant || !me) throw new UserError('This plant is not on this device.', 404);
+  return { plant, me, now: Date.now() + plant.demo_offset };
+}
+const membersOf = (q: Queryable, plantId: string) =>
+  q.query<MemberRow>('select * from members where plant_id = $1 order by seq', [plantId]);
+
+async function freeColour(q: Queryable, plantId: string, wanted?: unknown, except?: string): Promise<string> {
+  const used = (await membersOf(q, plantId)).filter((m) => m.status !== 'left' && m.id !== except).map((m) => m.colour);
+  if (typeof wanted === 'string' && COLOURS.some((c) => c.id === wanted) && !used.includes(wanted)) return wanted;
+  const free = COLOURS.find((c) => !used.includes(c.id));
+  if (!free) throw new UserError('This plant has no free branches.');
+  return free.id;
+}
+
+/* ---------- Creating and inviting ---------- */
+
+export async function createPlant(db: Db, device: string, body: Record<string, unknown>) {
+  const name = cleanText(body.name, 'a name for the plant', 40);
+  const myName = cleanText(body.myName, 'your name', 30);
+  const theirName = cleanText(body.theirName, 'the name of the person you want to invite', 30);
+  const circle = oneOf(body.circle, ['pair', 'family'] as const, 'two people or a family');
+  const rhythm = oneOf(body.rhythm, ['weekly', 'fortnightly', 'monthly'] as const, 'how often you hope to talk');
+  const now = Date.now();
+  const plantId = id();
+  return db.tx(async (q) => {
+    await q.query('insert into plants values ($1,$2,$3,$4,$5,$6,$7,false,0)', [
+      plantId, name, circle, rhythm, zone(body.timeZone), now, body.demo === true,
+    ]);
+    const colour = await freeColour(q, plantId, body.colour);
+    await q.query(
+      `insert into members (id, plant_id, device_id, name, colour, status, joined_at) values ($1,$2,$3,$4,$5,'active',$6)`,
+      [id(), plantId, device, myName, colour, now],
+    );
+    await q.query(`insert into members (id, plant_id, name, colour, status) values ($1,$2,$3,$4,'invited')`, [
+      id(), plantId, theirName, await freeColour(q, plantId),
+    ]);
+    return { id: plantId };
+  });
+}
+
+export async function addPerson(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
+  const name = cleanText(body.name, 'their name', 30);
+  return db.tx(async (q) => {
+    const { plant } = await open(q, plantId, device, true);
+    const here = (await membersOf(q, plantId)).filter((m) => m.status !== 'left');
+    if (here.length >= (plant.circle === 'pair' ? 2 : MAX_FAMILY))
+      throw new UserError(plant.circle === 'pair' ? 'This plant is for two people.' : 'This plant has no free branches.');
+    const memberId = id();
+    await q.query(`insert into members (id, plant_id, name, colour, status) values ($1,$2,$3,$4,'invited')`, [
+      memberId, plantId, name, await freeColour(q, plantId),
+    ]);
+    return { memberId };
+  });
+}
+
+/** Making a new link always cancels the earlier one for the same person. */
+export async function createInvite(
+  db: Db,
+  device: string,
+  plantId: string,
+  memberId: string,
+  voice: { bytes: Uint8Array; type: string } | null,
+) {
+  if (voice && (!sarvam.isAudioType(voice.type) || voice.bytes.byteLength > MAX_AUDIO))
+    throw new UserError('That recording is too long. Keep it under 30 seconds.');
+  return db.tx(async (q) => {
+    const { me } = await open(q, plantId, device, true);
+    const m = await one<MemberRow>(q, 'select * from members where id = $1 and plant_id = $2', [memberId, plantId]);
+    if (!m || m.status === 'left' || m.id === me.id) throw new UserError('Choose someone to invite.');
+    if (m.device_id) throw new UserError(`${m.name} has already joined.`);
+    await q.query('update invites set revoked = true where member_id = $1 and accepted_at is null', [m.id]);
+    const token = secret();
+    await q.query(
+      `insert into invites (id, plant_id, member_id, created_by, token_hash, expires_at, voice, voice_type)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id(), plantId, m.id, me.id, hash(token), Date.now() + INVITE_DAYS * DAY,
+        voice ? Buffer.from(voice.bytes) : null, voice ? sarvam.cleanAudioType(voice.type) : null],
+    );
+    return { path: `/s/${token}` };
+  });
+}
+
+interface InviteRow {
+  id: string;
+  plant_id: string;
+  member_id: string;
+  created_by: string;
+  expires_at: number;
+  accepted_at: number | null;
+  accepted_by: string | null;
+  revoked: boolean;
+}
+
+/** Looking at an invitation never uses it up, so link previews are harmless. */
+export async function viewInvite(db: Queryable, device: string | null, token: string) {
+  const inv = await one<InviteRow & { has_voice: boolean }>(
+    db,
+    `select id, plant_id, member_id, created_by, expires_at, accepted_at, accepted_by, revoked,
+            voice is not null as has_voice from invites where token_hash = $1`,
+    [hash(token)],
+  );
+  if (!inv) return { state: 'gone' as const };
+  const m = await one<MemberRow>(db, 'select * from members where id = $1', [inv.member_id]);
+  if (inv.accepted_at !== null) {
+    // Only the device that accepted learns anything more.
+    if (!device || inv.accepted_by !== device) return { state: 'used' as const };
+    if (m?.device_id === device && m.status === 'active') return { state: 'joined' as const, plantId: inv.plant_id };
+    if (m?.pending_device_id === device) return { state: 'waiting' as const, from: await nameOf(db, inv.created_by) };
+    return { state: 'gone' as const };
+  }
+  if (inv.revoked || m?.status === 'left') return { state: 'gone' as const };
+  if (inv.expires_at < Date.now()) return { state: 'expired' as const };
+  const already = device
+    ? await one(db, `select 1 from members where plant_id = $1 and device_id = $2 and status = 'active'`, [inv.plant_id, device])
+    : null;
+  if (already) return { state: 'own' as const, plantId: inv.plant_id };
+  const used = (await membersOf(db, inv.plant_id)).filter((x) => x.status !== 'left' && x.id !== m?.id).map((x) => x.colour);
+  return {
+    state: 'open' as const,
+    from: await nameOf(db, inv.created_by),
+    to: m?.name ?? '',
+    colour: m?.colour ?? COLOURS[0].id,
+    takenColours: used,
+    hasVoice: inv.has_voice,
+  };
+}
+const nameOf = async (q: Queryable, memberId: string) =>
+  (await one<{ name: string | null }>(q, 'select name from members where id = $1', [memberId]))?.name ?? 'Someone';
+
+export async function inviteVoice(db: Queryable, token: string) {
+  const row = await one<{ voice: Uint8Array | null; voice_type: string | null }>(
+    db,
+    'select voice, voice_type from invites where token_hash = $1 and not revoked and accepted_at is null and expires_at > $2',
+    [hash(token), Date.now()],
+  );
+  if (!row?.voice) throw new UserError('This voice note is no longer available.', 404);
+  return { bytes: row.voice, type: row.voice_type! };
+}
+
+export async function acceptInvite(db: Db, device: string, token: string, body: Record<string, unknown>) {
+  const name = cleanText(body.name, 'your name', 30);
+  return db.tx(async (q) => {
+    const now = Date.now();
+    const look = await one<InviteRow>(q, 'select * from invites where token_hash = $1', [hash(token)]);
+    if (look) {
+      const mine = await one(q, `select 1 from members where plant_id = $1 and device_id = $2 and status = 'active'`, [look.plant_id, device]);
+      if (mine) throw new UserError('You are already part of this plant. Send the link to the person it is for.', 409);
+    }
+    // One statement decides who gets the seed, however many people tap at once.
+    // The voice note has done its job, so it is removed here too.
+    const inv = await one<InviteRow>(
+      q,
+      `update invites set accepted_at = $2, accepted_by = $3, voice = null, voice_type = null
+       where token_hash = $1 and accepted_at is null and not revoked and expires_at > $2 returning *`,
+      [hash(token), now, device],
+    );
+    if (!inv) throw new UserError('This seed has already been used, or its link has expired. Ask for a new one.', 409);
+    const colour = await freeColour(q, inv.plant_id, body.colour, inv.member_id);
+    await q.query('update members set pending_device_id = $2, pending_name = $3, colour = $4 where id = $1', [
+      inv.member_id, device, name, colour,
+    ]);
+    return { ok: true };
+  });
+}
+
+export async function answerRequest(db: Db, device: string, plantId: string, memberId: string, yes: boolean) {
+  return db.tx(async (q) => {
+    const { me, now } = await open(q, plantId, device, true);
+    const m = await one<MemberRow>(q, 'select * from members where id = $1 and plant_id = $2', [memberId, plantId]);
+    const inv = await one<InviteRow>(
+      q,
+      'select * from invites where member_id = $1 and accepted_at is not null order by accepted_at desc limit 1',
+      [memberId],
+    );
+    if (!m?.pending_device_id || inv?.created_by !== me.id) throw new UserError('This request has already been answered.', 409);
+    if (yes)
+      await q.query(
+        `update members set device_id = pending_device_id, name = pending_name, pending_device_id = null,
+         pending_name = null, status = 'active', joined_at = $2 where id = $1`,
+        [m.id, now],
+      );
+    else await q.query('update members set pending_device_id = null, pending_name = null where id = $1', [m.id]);
+    return { ok: true };
+  });
+}
+
+/* ---------- Contact ---------- */
+
+const pairKey = (a: string, b: string) => [a, b].sort().join('+');
+
+export async function logContact(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
+  const kind = oneOf(body.kind, ['attempt', 'voice', 'conversation', 'meeting'] as const, 'what happened');
+  return db.tx(async (q) => {
+    const { plant, me, now } = await open(q, plantId, device, true);
+    const other = await one<MemberRow>(
+      q, `select * from members where id = $1 and plant_id = $2 and status <> 'left'`, [body.withId, plantId]);
+    if (!other || other.id === me.id) throw new UserError('Choose who you were in touch with.');
+    return record(q, plant, me.id, other.id, kind, now);
+  });
+}
+
+async function record(q: Queryable, plant: PlantRow, by: string, other: string, kind: Kind, now: number) {
+  const day = localDay(now, plant.time_zone);
+  const pair = pairKey(by, other);
+  const added = await one<EventRow>(
+    q,
+    `insert into events (id, plant_id, kind, pair, day, at, by_member, with_member) values ($1,$2,$3,$4,$5,$6,$7,$8)
+     on conflict (plant_id, pair, kind, day) do nothing returning *`,
+    [id(), plant.id, kind, pair, day, now, by, other],
+  );
+  if (added) return { result: 'grew' as const, kind, eventId: added.id, leaves: LEAVES[kind] };
+  const same = (await one<EventRow>(
+    q, 'select * from events where plant_id = $1 and pair = $2 and kind = $3 and day = $4', [plant.id, pair, kind, day]))!;
+  // The other person logging the same conversation is a confirmation, not a second reward.
+  if (isTalk(kind) && same.by_member !== by && same.confirmed_at === null) {
+    await q.query('update events set confirmed_at = $2 where id = $1', [same.id, now]);
+    return { result: 'confirmed' as const, kind, eventId: same.id, leaves: 0 };
+  }
+  return { result: 'already' as const, kind, eventId: same.id, leaves: 0 };
+}
+
+export async function confirmEvent(db: Db, device: string, plantId: string, eventId: string) {
+  return db.tx(async (q) => {
+    const { me, now } = await open(q, plantId, device, true);
+    const done = await one<EventRow>(
+      q,
+      `update events set confirmed_at = $4 where id = $1 and plant_id = $2 and with_member = $3 and confirmed_at is null
+       and kind in ('conversation','meeting') returning *`,
+      [eventId, plantId, me.id, now],
+    );
+    if (!done) throw new UserError('This one is already confirmed.', 409);
+    return { ok: true };
+  });
+}
+
+export async function answerCheck(db: Db, device: string, plantId: string, eventId: string, body: Record<string, unknown>) {
+  const { me } = await open(db, plantId, device);
+  const e = await one<EventRow>(
+    db, 'select * from events where id = $1 and plant_id = $2 and (by_member = $3 or with_member = $3)', [eventId, plantId, me.id]);
+  if (!e) throw new UserError('That conversation is not yours to answer for.', 404);
+  const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
+  await db.query(
+    `insert into checks values ($1,$2,$3,$4) on conflict (event_id, member_id)
+     do update set glad = coalesce(excluded.glad, checks.glad), would_have = coalesce(excluded.would_have, checks.would_have)`,
+    [eventId, me.id, bool(body.glad), bool(body.wouldHave)],
+  );
+  return { ok: true };
+}
+
+/* ---------- Notes ---------- */
+
+async function spendAiCall(db: Queryable, device: string) {
+  if (!sarvam.sarvamIsLive()) return;
+  const day = localDay(Date.now(), 'UTC');
+  for (const [bucket, limit] of [[device, AI_CALLS_PER_DEVICE], ['all', AI_CALLS_TOTAL]] as const) {
+    const row = await one<{ count: number }>(
+      db,
+      `insert into usage values ($1,$2,1) on conflict (bucket, day) do update set count = usage.count + 1 returning count`,
+      [bucket, day],
+    );
+    if (row!.count > limit) throw new UserError('That is enough notes for today. Try again tomorrow.', 429);
+  }
+}
+
+/** The audio lives in memory for this one request and is never written down. */
+export async function transcribeNote(db: Db, device: string, plantId: string, audio: Blob) {
+  await open(db, plantId, device);
+  if (!sarvam.isAudioType(audio.type)) throw new UserError('This recording type is not supported. Type your note instead.');
+  if (audio.size > MAX_AUDIO) throw new UserError('That recording is too long. Keep it to about 20 seconds.');
+  await spendAiCall(db, device);
+  const out = await sarvam.transcribe(audio);
+  if (!out.transcript) throw new UserError('No words came through. Try again a little closer to the phone, or type instead.', 422);
+  return out;
+}
+
+const showNote = (n: NoteRow) => ({
+  id: n.id,
+  about: n.about_member,
+  transcript: n.transcript,
+  followUp: n.follow_up,
+  question: n.question,
+  sourceWords: n.source_words,
+  kind: n.kind,
+  status: n.status,
+  shared: n.shared,
+  sample: n.sample,
+});
+
+export async function createNote(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
+  const { me, now } = await open(db, plantId, device);
+  const transcript = cleanText(body.transcript, 'your note', 1000);
+  const about = await one<MemberRow>(
+    db, `select * from members where id = $1 and plant_id = $2 and status <> 'left' and id <> $3`, [body.aboutId, plantId, me.id]);
+  if (!about) throw new UserError('Choose who the note is about.');
+  const language = typeof body.language === 'string' && /^[a-z]{2,3}-IN$/.test(body.language) ? body.language : 'en-IN';
+  await spendAiCall(db, device);
+  const s = await sarvam.suggest({ note: transcript, answer: null, about: about.name! });
+  const follow = s.kind === 'follow_up';
+  const row = await one<NoteRow>(
+    db,
+    `insert into notes (id, plant_id, member_id, device_id, about_member, transcript, language, follow_up, question, source_words, kind, status, sample, created_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning *`,
+    [id(), plantId, me.id, device, about.id, transcript, language, follow ? s.question : null, follow ? null : s.question,
+      s.sourceWords, follow ? null : s.kind, follow ? 'follow_up' : 'suggested', s.sample, now],
+  );
+  return showNote(row!);
+}
+
+async function myNote(q: Queryable, device: string, noteId: string) {
+  const n = await one<NoteRow>(q, 'select * from notes where id = $1 and device_id = $2', [noteId, device]);
+  if (!n) throw new UserError('This note is not on this device.', 404);
+  await open(q, n.plant_id, device);
+  return n;
+}
+
+export async function answerFollowUp(db: Db, device: string, noteId: string, body: Record<string, unknown>) {
+  const n = await myNote(db, device, noteId);
+  if (n.status !== 'follow_up') throw new UserError('This question has already been answered.', 409);
+  // Skipping is allowed, and leads to the general question.
+  const answer = typeof body.answer === 'string' && body.answer.trim() ? cleanText(body.answer, 'your answer', 500) : '';
+  const about = await nameOf(db, n.about_member!);
+  let s: sarvam.Suggestion;
+  if (answer) {
+    await spendAiCall(db, device);
+    s = await sarvam.suggest({ note: n.transcript, answer, about });
+  } else s = { kind: 'general', question: sarvam.generalQuestion(about), sourceWords: null, sample: n.sample };
+  const row = await one<NoteRow>(
+    db,
+    `update notes set answer = $2, question = $3, source_words = $4, kind = $5, status = 'suggested', sample = $6 where id = $1 returning *`,
+    [n.id, answer || null, s.question, s.sourceWords, s.kind, s.sample],
+  );
+  return showNote(row!);
+}
+
+export async function updateNote(db: Db, device: string, noteId: string, body: Record<string, unknown>) {
+  const n = await myNote(db, device, noteId);
+  const question = body.question === undefined ? n.question : cleanText(body.question, 'your question', 300);
+  const status = body.status === undefined ? n.status : oneOf(body.status, ['used', 'dismissed'] as const, 'what to do');
+  const shared = typeof body.shared === 'boolean' ? body.shared : n.shared;
+  const row = await one<NoteRow>(
+    db, 'update notes set question = $2, status = $3, shared = $4 where id = $1 returning *', [n.id, question, status, shared]);
+  return showNote(row!);
+}
+
+export async function deleteNote(db: Db, device: string, noteId: string) {
+  const n = await myNote(db, device, noteId);
+  await db.query('delete from notes where id = $1', [n.id]);
+  return { ok: true };
+}
+
+export async function speakNote(db: Db, device: string, noteId: string) {
+  const n = await myNote(db, device, noteId);
+  if (!n.question) throw new UserError('There is no question to read yet.');
+  await spendAiCall(db, device);
+  return sarvam.speak(n.question, n.kind === 'general' ? 'en-IN' : n.language);
+}
+
+/* ---------- Pausing and leaving ---------- */
+
+export async function setPaused(db: Db, device: string, plantId: string, paused: boolean) {
+  return db.tx(async (q) => {
+    const { me, now } = await open(q, plantId, device, true);
+    if (paused) await q.query('insert into pauses values ($1,$2,$3,null) on conflict do nothing', [id(), me.id, now]);
+    else await q.query('update pauses set to_at = $2 where member_id = $1 and to_at is null', [me.id, now]);
+    return { ok: true };
+  });
+}
+
+/** Flowers stay, without a name. The person's notes and answers go with them. */
+export async function leave(db: Db, device: string, plantId: string) {
+  return db.tx(async (q) => {
+    const { me, now } = await open(q, plantId, device, true);
+    await q.query('delete from notes where member_id = $1', [me.id]);
+    await q.query('delete from checks where member_id = $1', [me.id]);
+    await q.query('update invites set revoked = true, voice = null where created_by = $1 and accepted_at is null', [me.id]);
+    // Anyone still waiting for this person's approval needs a new link.
+    await q.query(
+      `update members set pending_device_id = null, pending_name = null where id in
+       (select member_id from invites where created_by = $1)`, [me.id]);
+    await q.query(`update members set status = 'left', name = null, device_id = null, left_at = $2 where id = $1`, [me.id, now]);
+    const rest = await one(q, `select 1 from members where plant_id = $1 and status = 'active' and device_id is not null`, [plantId]);
+    if (!rest) {
+      await q.query('delete from events where plant_id = $1', [plantId]);
+      await q.query('delete from plants where id = $1', [plantId]);
+    }
+    return { ok: true };
+  });
+}
+
+/* ---------- Reading ---------- */
+
+export async function listPlants(db: Queryable, device: string | null) {
+  if (!device) return [];
+  return db.query<{ id: string; name: string; sample: boolean }>(
+    `select p.id, p.name, p.sample from plants p join members m on m.plant_id = p.id
+     where m.device_id = $1 and m.status = 'active' order by p.planted_at desc`,
+    [device],
+  );
+}
+
+async function stateOf(q: Queryable, plant: PlantRow, now: number) {
+  const members = await membersOf(q, plant.id);
+  const pauses = await q.query<{ member_id: string; from_at: number; to_at: number | null }>(
+    'select p.* from pauses p join members m on m.id = p.member_id where m.plant_id = $1 order by from_at', [plant.id]);
+  const rows = await q.query<EventRow>('select * from events where plant_id = $1 order by at', [plant.id]);
+  const events: PlantEvent[] = rows.map((e) => ({
+    id: e.id, kind: e.kind, at: e.at, day: e.day, by: e.by_member, with: e.with_member, confirmedAt: e.confirmed_at,
+  }));
+  const active: Span[] = members.flatMap((m) => {
+    if (m.joined_at === null) return [];
+    const spans: Span[] = [];
+    let from = m.joined_at;
+    for (const p of pauses.filter((x) => x.member_id === m.id)) {
+      spans.push({ from, to: p.from_at });
+      from = p.to_at ?? Infinity;
+    }
+    const end = m.left_at ?? Infinity;
+    if (from < end) spans.push({ from, to: end });
+    return spans.filter((s) => s.to > s.from);
+  });
+  return {
+    members,
+    pauses,
+    events,
+    state: readPlant({ plantedAt: plant.planted_at, rhythm: plant.rhythm, events, active, now }),
+  };
+}
+
+export async function viewPlant(db: Queryable, device: string | null, plantId: string) {
+  const { plant, me, now } = await open(db, plantId, device);
+  const { members, pauses, events, state } = await stateOf(db, plant, now);
+  const paused = pauses.some((p) => p.member_id === me.id && p.to_at === null);
+  const today = localDay(now, plant.time_zone);
+
+  const requests = await db.query<{ id: string; pending_name: string; name: string }>(
+    `select m.id, m.pending_name, m.name from members m where m.plant_id = $1 and m.pending_device_id is not null and
+     (select i.created_by from invites i where i.member_id = m.id and i.accepted_at is not null order by i.accepted_at desc limit 1) = $2`,
+    [plantId, me.id]);
+  const notes = await db.query<NoteRow>(
+    `select * from notes where plant_id = $1 and (device_id = $2 or shared) and status <> 'dismissed' order by created_at desc limit 20`,
+    [plantId, device]);
+  const checked = await db.query<{ event_id: string }>('select event_id from checks where member_id = $1', [me.id]);
+
+  // Only this member hears about their own branch, and never while paused.
+  const lastMine = Math.max(plant.planted_at, me.joined_at ?? 0, ...events.filter((e) => e.by === me.id || e.with === me.id).map((e) => e.at));
+  const branchReady =
+    plant.circle === 'family' && !paused && state.stage === 'fresh' && now - lastMine >= schedule(plant.rhythm).nudges[0]! * DAY;
+
+  return {
+    id: plant.id,
+    name: plant.name,
+    circle: plant.circle,
+    rhythm: plant.rhythm,
+    sample: plant.sample,
+    me: { id: me.id, name: me.name!, colour: me.colour, paused },
+    people: members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      colour: m.colour,
+      // "Joined" is shown so an unused seed can be sent again. A pause is never shown.
+      status: m.status,
+      leaves: state.leaves[m.id] ?? 0,
+    })),
+    plant: {
+      stage: state.stage,
+      mood: state.mood,
+      nudge: state.nudge && !paused,
+      flowersShown: state.flowersShown,
+    },
+    flowers: state.flowers.map((f) => {
+      const e = events.find((x) => x.id === f.eventId)!;
+      return { id: f.eventId, by: e.by, with: e.with, colours: f.members, special: f.special, open: f.open, day: f.day };
+    }),
+    // Only the person who can answer sees that a conversation is waiting.
+    toConfirm: events
+      .filter((e) => isTalk(e.kind) && e.with === me.id && e.confirmedAt === null && now - e.at < 7 * DAY)
+      .map((e) => ({ id: e.id, kind: e.kind, by: e.by, today: e.day === today })),
+    requests: requests.map((r) => ({ memberId: r.id, invitedAs: r.name, name: r.pending_name })),
+    branchReady,
+    unchecked: events
+      .filter((e) => isTalk(e.kind) && (e.by === me.id || (e.with === me.id && e.confirmedAt !== null)))
+      .filter((e) => e.day === today && !checked.some((c) => c.event_id === e.id))
+      .map((e) => ({ id: e.id, about: e.by === me.id ? e.with : e.by })),
+    notes: notes.map((n) =>
+      n.device_id === device
+        ? { ...showNote(n), mine: true, by: n.member_id }
+        : // Others see what was shared, not how it was made.
+          { id: n.id, about: n.about_member, transcript: n.transcript, question: n.status === 'used' ? n.question : null, shared: true, mine: false, by: n.member_id, status: n.status, kind: null, sourceWords: null, followUp: null, sample: n.sample },
+    ),
+    demo: plant.demo
+      ? { today, quietDays: state.quietDays, held: state.held, frozen: state.frozen, movedDays: Math.round(plant.demo_offset / DAY) }
+      : null,
+    sarvam: { live: sarvam.sarvamIsLive(), checked: process.env.SARVAM_PRIVACY_CHECKED === 'true' },
+  };
+}
+export type PlantView = Awaited<ReturnType<typeof viewPlant>>;
+export type NoteView = PlantView['notes'][number];
+export type InviteView = Awaited<ReturnType<typeof viewInvite>>;
+
+/* ---------- Demo plants only ---------- */
+
+async function openDemo(q: Queryable, plantId: string, device: string) {
+  const got = await open(q, plantId, device, true);
+  if (!got.plant.demo) throw new UserError('Time can only be moved on a demo plant.', 403);
+  return got;
+}
+
+export async function moveTime(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
+  return db.tx(async (q) => {
+    const { plant, now } = await openDemo(q, plantId, device);
+    let add = 0;
+    if (body.to !== undefined) {
+      const target = oneOf(body.to, ['asleep', 'faded', 'dry'] as const, 'a stage');
+      const order: Stage[] = ['fresh', 'asleep', 'faded', 'dry'];
+      const stage = async (t: number) => (await stateOf(q, plant, t)).state.stage;
+      while (order.indexOf(await stage(now + add)) < order.indexOf(target)) {
+        add += DAY;
+        if (add > 400 * DAY) throw new UserError('The plant is resting because fewer than two people are active, so it will not fade.', 409);
+      }
+    } else {
+      const days = Number(body.days);
+      if (![1, 2, 7].includes(days)) throw new UserError('Choose how far to move.');
+      add = days * DAY;
+    }
+    await q.query('update plants set demo_offset = demo_offset + $2 where id = $1', [plantId, add]);
+    return { ok: true };
+  });
+}
+
+/** A ready-made family, marked as a sample. Only the viewer is a real person. */
+export async function createSampleFamily(db: Db, device: string, body: Record<string, unknown>) {
+  const existing = await one<{ id: string }>(
+    db, `select p.id from plants p join members m on m.plant_id = p.id where p.sample and m.device_id = $1 and m.status = 'active'`, [device]);
+  if (existing) return existing;
+  const plantId = id();
+  const now = Date.now();
+  const start = now - 9 * DAY;
+  return db.tx(async (q) => {
+    await q.query('insert into plants values ($1,$2,$3,$4,$5,$6,true,true,0)', [
+      plantId, 'Sample family', 'family', 'weekly', zone(body.timeZone), start]);
+    const who: Record<string, string> = {};
+    for (const [name, colour] of [['You', 'hibiscus'], ['Amma', 'marigold'], ['Appa', 'sangu'], ['Meena', 'jasmine']] as const) {
+      who[name] = id();
+      await q.query(
+        `insert into members (id, plant_id, device_id, name, colour, status, joined_at) values ($1,$2,$3,$4,$5,'active',$6)`,
+        [who[name], plantId, name === 'You' ? device : null, name, colour, start]);
+    }
+    const plant = (await one<PlantRow>(q, 'select * from plants where id = $1', [plantId]))!;
+    const talk = async (a: string, b: string, kind: Kind, daysAgo: number) => {
+      const at = now - daysAgo * DAY;
+      const e = await record(q, plant, who[a]!, who[b]!, kind, at);
+      if (isTalk(kind)) await q.query('update events set confirmed_at = $2 where id = $1', [e.eventId, at + DAY / 24]);
+    };
+    await talk('Amma', 'Meena', 'conversation', 8);
+    await talk('Appa', 'You', 'conversation', 6);
+    await talk('Meena', 'Appa', 'voice', 4);
+    await talk('Amma', 'You', 'meeting', 3);
+    return { id: plantId };
+  });
+}
+
+export async function sampleTalk(db: Db, device: string, plantId: string) {
+  return db.tx(async (q) => {
+    const { plant, now } = await openDemo(q, plantId, device);
+    if (!plant.sample) throw new UserError('Only the sample family can do this.', 403);
+    const others = (await membersOf(q, plantId)).filter((m) => m.device_id === null && m.status === 'active');
+    for (let i = 0; i < others.length; i++)
+      for (let j = i + 1; j < others.length; j++) {
+        const [a, b] = [others[i]!, others[j]!];
+        const r = await record(q, plant, a.id, b.id, 'conversation', now);
+        if (r.result === 'grew') {
+          await q.query('update events set confirmed_at = $2 where id = $1', [r.eventId, now]);
+          return { message: `${a.name} and ${b.name} talked. Their flower has both colours.` };
+        }
+      }
+    throw new UserError('Everyone in the sample has talked today. Move time on by a day first.', 409);
+  });
+}
