@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { getDb } from '@/lib/db';
 import { UserError } from '@/lib/errors';
 import * as push from '@/lib/push';
+import * as r from '@/lib/reminders';
 import * as s from '@/lib/service';
 
 export const dynamic = 'force-dynamic';
@@ -94,7 +95,15 @@ export const POST = (req: Request, ctx: Ctx) =>
       if (c === 'notes') return json(await s.createNote(db, device, b, body), 201);
       if (c === 'pause') return json(await s.setPaused(db, device, b, body.paused === true));
       if (c === 'leave') return json(await s.leave(db, device, b));
-      if (c === 'demo' && d === 'time') return json(await s.moveTime(db, device, b, body));
+      if (c === 'demo' && d === 'time') {
+        const moved = await s.moveTime(db, device, b, body);
+        await r.remindDemo(db, b);
+        return json(moved);
+      }
+      if (c === 'dates' && d && e === 'delete') return json(await r.removeDate(db, device, b, d));
+      if (c === 'dates' && !d) return json(await r.addDate(db, device, b, body), 201);
+      if (c === 'drama') return json(await r.setDrama(db, device, b, body.on === true));
+      if (c === 'mood') return json(await r.tryMood(db, device, b, body));
       if (c === 'demo' && d === 'talk') return json(await s.sampleTalk(db, device, b));
     }
     if (a === 'push' && b === 'on') return json(await push.subscribe(db, device, body));

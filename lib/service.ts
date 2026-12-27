@@ -5,6 +5,7 @@ import { UserError } from './errors';
 import {
   DAY,
   LEAVES,
+  frozenSpans,
   isTalk,
   localDay,
   readPlant,
@@ -15,6 +16,9 @@ import {
   type Span,
   type Stage,
 } from './plant';
+import { datesOf, upcoming, wantsDrama } from './reminders';
+import { faceOf, stepFor } from './moods';
+import { readStreak } from './streak';
 import * as sarvam from './sarvam';
 
 const INVITE_DAYS = 7;
@@ -27,7 +31,7 @@ const VOICE_SPACE = 250_000_000;
 const AI_CALLS_PER_DEVICE = 60;
 const AI_CALLS_TOTAL = 1500;
 
-interface PlantRow {
+export interface PlantRow {
   id: string;
   name: string;
   circle: 'pair' | 'family';
@@ -38,7 +42,7 @@ interface PlantRow {
   sample: boolean;
   demo_offset: number;
 }
-interface MemberRow {
+export interface MemberRow {
   id: string;
   plant_id: string;
   device_id: string | null;
@@ -118,7 +122,7 @@ export async function newDevice(db: Queryable): Promise<{ id: string; token: str
 
 /* ---------- Access ---------- */
 
-async function open(q: Queryable, plantId: string, device: string | null, lock = false) {
+export async function open(q: Queryable, plantId: string, device: string | null, lock = false) {
   const plant = await one<PlantRow>(q, `select * from plants where id = $1 ${lock ? 'for update' : ''}`, [plantId]);
   const me =
     plant && device
@@ -380,7 +384,7 @@ export async function answerCheck(db: Db, device: string, plantId: string, event
 /* ---------- Notes ---------- */
 
 /** Counts one use against a daily limit. */
-async function spend(db: Queryable, bucket: string, limit: number, full: string) {
+export async function spend(db: Queryable, bucket: string, limit: number, full: string) {
   const row = await one<{ count: number }>(
     db,
     `insert into usage values ($1,$2,1) on conflict (bucket, day) do update set count = usage.count + 1 returning count`,
@@ -565,6 +569,7 @@ export async function leave(db: Db, device: string, plantId: string) {
     await q.query('delete from notes where member_id = $1', [me.id]);
     await q.query('delete from voices where from_member = $1 or to_member = $1', [me.id]);
     await q.query('delete from checks where member_id = $1', [me.id]);
+    await q.query('delete from dates where member_id = $1', [me.id]);
     await q.query('update invites set revoked = true, voice = null where created_by = $1 and accepted_at is null', [me.id]);
     // Anyone still waiting for this person's approval needs a new link.
     await q.query(
@@ -591,7 +596,7 @@ export async function listPlants(db: Queryable, device: string | null) {
   );
 }
 
-async function stateOf(q: Queryable, plant: PlantRow, now: number) {
+export async function stateOf(q: Queryable, plant: PlantRow, now: number) {
   const members = await membersOf(q, plant.id);
   const pauses = await q.query<{ member_id: string; from_at: number; to_at: number | null }>(
     'select p.* from pauses p join members m on m.id = p.member_id where m.plant_id = $1 order by from_at', [plant.id]);
@@ -616,12 +621,15 @@ async function stateOf(q: Queryable, plant: PlantRow, now: number) {
     pauses,
     events,
     state: readPlant({ plantedAt: plant.planted_at, rhythm: plant.rhythm, events, active, now }),
+    streak: readStreak({
+      plantedAt: plant.planted_at, rhythm: plant.rhythm, timeZone: plant.time_zone, events, frozen: frozenSpans(active, now), now,
+    }),
   };
 }
 
 export async function viewPlant(db: Queryable, device: string | null, plantId: string) {
   const { plant, me, now } = await open(db, plantId, device);
-  const { members, pauses, events, state } = await stateOf(db, plant, now);
+  const { members, pauses, events, state, streak } = await stateOf(db, plant, now);
   const paused = pauses.some((p) => p.member_id === me.id && p.to_at === null);
   const today = localDay(now, plant.time_zone);
 
@@ -644,13 +652,17 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
   const branchReady =
     plant.circle === 'family' && !paused && state.stage === 'fresh' && now - lastMine >= schedule(plant.rhythm).nudges[0]! * DAY;
 
+  // The plant acts up only for the person looking, and never while they are paused or have just tried.
+  const drama = await wantsDrama(db, me.id);
+  const step = drama && !paused && !state.held && !state.frozen && state.stage === 'fresh' ? stepFor(plant.rhythm, state.quietDays, true) : null;
+
   return {
     id: plant.id,
     name: plant.name,
     circle: plant.circle,
     rhythm: plant.rhythm,
     sample: plant.sample,
-    me: { id: me.id, name: me.name!, colour: me.colour, paused },
+    me: { id: me.id, name: me.name!, colour: me.colour, paused, drama },
     people: members.map((m) => ({
       id: m.id,
       name: m.name,
@@ -661,7 +673,10 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     })),
     plant: {
       stage: state.stage,
-      mood: state.mood,
+      mood: step ? faceOf(step) : state.mood,
+      step,
+      quietDays: step ? state.quietDays : 0,
+      since: state.since,
       nudge: state.nudge && !paused,
       flowersShown: state.flowersShown,
     },
@@ -669,6 +684,8 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
       const e = events.find((x) => x.id === f.eventId)!;
       return { id: f.eventId, by: e.by, with: e.with, colours: f.members, special: f.special, open: f.open, day: f.day };
     }),
+    streak,
+    dates: upcoming(await datesOf(db, plantId), today, me.id),
     // Only the person who can answer sees that a conversation is waiting.
     toConfirm: events
       .filter((e) => isTalk(e.kind) && e.with === me.id && e.confirmedAt === null && now - e.at < 7 * DAY)
@@ -736,7 +753,7 @@ export async function createSampleFamily(db: Db, device: string, body: Record<st
   if (existing) return existing;
   const plantId = id();
   const now = Date.now();
-  const start = now - 9 * DAY;
+  const start = now - 31 * DAY;
   return db.tx(async (q) => {
     await q.query('insert into plants values ($1,$2,$3,$4,$5,$6,true,true,0)', [
       plantId, 'Sample family', 'family', 'weekly', zone(body.timeZone), start]);
@@ -753,10 +770,15 @@ export async function createSampleFamily(db: Db, device: string, body: Record<st
       const e = await record(q, plant, who[a]!, who[b]!, kind, at);
       if (isTalk(kind)) await q.query('update events set confirmed_at = $2 where id = $1', [e.eventId, at + DAY / 24]);
     };
+    await talk('Amma', 'You', 'conversation', 29);
+    await talk('Meena', 'You', 'conversation', 21);
+    await talk('Appa', 'Meena', 'conversation', 14);
     await talk('Amma', 'Meena', 'conversation', 8);
     await talk('Appa', 'You', 'conversation', 6);
     await talk('Meena', 'Appa', 'voice', 4);
     await talk('Amma', 'You', 'meeting', 3);
+    const soon = localDay(now + 5 * DAY, plant.time_zone).split('-').map(Number);
+    await q.query(`insert into dates values ($1,$2,'birthday','Amma',$3,$4,$5,null,$6,$7)`, [id(), plantId, who.Amma, soon[1], soon[2], who.You, now]);
     return { id: plantId };
   });
 }

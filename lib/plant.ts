@@ -56,6 +56,8 @@ export interface PlantState {
   nudge: boolean;
   held: boolean;
   frozen: boolean;
+  /** When the current quiet spell began: the last conversation, or the planting. */
+  since: number;
   /** False from falling asleep until the second conversation, on a later day. */
   flowersShown: boolean;
   leaves: Record<string, number>;
@@ -189,6 +191,7 @@ export function readPlant(input: {
     nudge,
     held: holds.some(within),
     frozen: frozen.some(within),
+    since: anchor,
     flowersShown,
     leaves,
     flowers,

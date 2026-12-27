@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { dateLine, isRealDay, nextTime } from '@/lib/dates';
+import { lineFor, stepFor } from '@/lib/moods';
+import { DAY, type Kind } from '@/lib/plant';
+import { readStreak } from '@/lib/streak';
+
+const T0 = Date.UTC(2026, 0, 5, 6);
+const on = (n: number) => new Date(T0 + n * DAY).toISOString().slice(0, 10);
+const ev = (kind: Kind, n: number) => ({ kind, at: T0 + n * DAY, day: on(n) });
+const at = (n: number, events: ReturnType<typeof ev>[], frozen: { from: number; to: number }[] = [], rhythm: 'weekly' | 'monthly' = 'weekly') =>
+  readStreak({ plantedAt: T0, rhythm, timeZone: 'UTC', events, frozen, now: T0 + n * DAY });
+const talk = (n: number) => ev('conversation', n);
+
+describe('streaks', () => {
+  it('counts rounds, not talks', () => {
+    expect(at(6, [talk(0), talk(1), talk(6)])).toMatchObject({ count: 1, safe: true, daysLeft: 0 });
+    expect(at(7, [talk(6), talk(7)])).toMatchObject({ count: 2, best: 2 });
+  });
+  it('is not over until the round is', () => {
+    const past = [talk(1), talk(8)];
+    expect(at(20, past)).toMatchObject({ count: 2, safe: false, daysLeft: 0, lastDay: on(20) });
+    expect(at(21, past)).toMatchObject({ count: 0, best: 2, daysLeft: 6 });
+  });
+  it('trying, or resting, keeps a streak without adding to it', () => {
+    expect(at(22, [talk(1), ev('attempt', 9), talk(15), ev('voice', 22)])).toMatchObject({ count: 2, held: true });
+    expect(at(22, [talk(1), talk(15)])).toMatchObject({ count: 1 });
+    expect(at(22, [talk(1), talk(15)], [{ from: T0 + 8 * DAY, to: T0 + 13 * DAY }])).toMatchObject({ count: 2 });
+  });
+  it('remembers the best streak', () => {
+    expect(at(60, [talk(0), talk(7), talk(14), talk(50)])).toMatchObject({ count: 1, best: 3 });
+  });
+  it('follows a slower rhythm', () => {
+    expect(at(45, [talk(2), talk(40)], [], 'monthly')).toMatchObject({ count: 2 });
+  });
+});
+
+describe('moods', () => {
+  it('climbs from hello to drama, sleeps, and says goodbye', () => {
+    const steps = [6, 7, 9, 11, 13, 15, 22, 36].map((d) => stepFor('weekly', d, true));
+    expect(steps).toEqual([null, 'hello', 'sad', 'angry', 'dramatic', 'asleep', 'faded', 'goodbye']);
+    for (const r of ['fortnightly', 'monthly'] as const)
+      expect(new Set(Array.from({ length: 200 }, (_, d) => stepFor(r, d, true))).size).toBe(8);
+  });
+  it('with drama off, speaks on two days only', () => {
+    expect(Array.from({ length: 60 }, (_, d) => stepFor('weekly', d, false)).filter(Boolean)).toHaveLength(2);
+  });
+  it('keeps its line through one quiet spell', () => {
+    expect(lineFor('sad', 9, 'a')).toEqual(lineFor('sad', 9, 'a'));
+    for (let i = 0; i < 20; i++) expect(lineFor('sad', 9, String(i)).body).not.toContain('{');
+  });
+});
+
+describe('special days', () => {
+  it('finds the next time, across new year and on leap days', () => {
+    expect(nextTime({ month: 1, day: 2, year: 1960 }, '2026-12-27')).toEqual({ on: '2027-01-02', inDays: 6, years: 67 });
+    expect(nextTime({ month: 12, day: 27, year: null }, '2026-12-27')).toMatchObject({ inDays: 0, years: null });
+    expect(nextTime({ month: 2, day: 29, year: 2000 }, '2027-02-01')).toMatchObject({ on: '2027-02-28' });
+    expect(nextTime({ month: 2, day: 29, year: 2000 }, '2028-02-01')).toMatchObject({ on: '2028-02-29' });
+  });
+  it('refuses days that do not exist', () => {
+    expect(isRealDay(2, 30, null)).toBe(false);
+    expect(isRealDay(2, 29, 2001)).toBe(false);
+    expect(isRealDay(2, 29, null)).toBe(true);
+  });
+  it('does not remind anyone to call themselves', () => {
+    const d = { kind: 'birthday', who: 'Appa' } as const;
+    expect(dateLine(d, 'eve', true)).toBeNull();
+    expect(dateLine(d, 'today', true)!.title).toMatch(/Happy birthday, Appa/);
+  });
+});
