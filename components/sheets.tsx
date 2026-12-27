@@ -332,10 +332,14 @@ export function FlowersSheet({ v, onClose }: { v: PlantView; onClose: () => void
   );
 }
 
-export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: () => void; refresh: () => Promise<void> }) {
+export function PeopleSheet({ v, start = null, onClose, refresh }: {
+  v: PlantView;
+  /** Go straight to inviting this person. */
+  start?: string | null;
+  onClose: () => void; refresh: () => Promise<void> }) {
   const router = useRouter();
   const act = useAction();
-  const [inviting, setInviting] = useState<Person | null>(null);
+  const [inviting, setInviting] = useState<Person | null>(() => v.people.find((p) => p.id === start) ?? null);
   const [leaving, setLeaving] = useState(false);
   const pref = (body: object) => void act.run(async () => { await api(`plants/${v.id}/prefs`, body); await refresh(); });
   const here = v.people.filter((p) => p.status !== 'left');

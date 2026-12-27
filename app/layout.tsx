@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Splash } from '@/components/Splash';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -12,7 +13,12 @@ export const viewport: Viewport = { themeColor: '#8fd6c4', width: 'device-width'
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* Last, so that everything the page waits for is known before the splash checks. */}
+        <Splash />
+        <noscript><style>{'.splash { display: none }'}</style></noscript>
+      </body>
     </html>
   );
 }

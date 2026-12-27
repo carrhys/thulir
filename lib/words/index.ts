@@ -10,6 +10,7 @@
  */
 import { errors } from './errors';
 import { invitation } from './invitation';
+import { onboarding } from './onboarding';
 
 /** Languages the screens can be read in. `own` is the name in its own script. */
 export const LANGS = [
@@ -20,7 +21,7 @@ export const LANGS = [
 export type Lang = (typeof LANGS)[number]['code'];
 export type Words = Record<string, Record<Exclude<Lang, 'en'>, string>>;
 
-export const PARTS = { ...invitation, ...errors };
+export const PARTS = { ...invitation, ...onboarding, ...errors };
 export type Key = keyof typeof PARTS;
 export type Vars = Record<string, string | number>;
 

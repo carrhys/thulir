@@ -49,6 +49,12 @@ The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and fl
 
 People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing.
 
+## The first visit
+
+- **Opening.** The floor's kolam draws itself in one unbroken line while the app loads, then lies down on the plant's floor. It is part of the first page the server sends, leaves as soon as the page is ready, and is not shown again while moving around the app.
+- **Trying the plant.** A new visitor picks someone they have been meaning to call and grows a pretend plant with them in five taps, on the same 3D plant and rules as the real one. The form that follows already has that person's name, which stays on the phone.
+- **Joining.** The first time someone sees a plant they have joined, it greets them aloud in Tamil, Hindi or English (**Bulbul**), and a card says what Listen, Talk and Call do.
+
 ## How Sarvam is used
 
 ### Story Fruits

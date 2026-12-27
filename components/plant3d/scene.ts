@@ -1242,10 +1242,11 @@ export class PlantScene {
     }
     const aspect = this.camera.aspect;
     // Leave room for the title, which stays the same size on a short screen.
-    const share = aspect > 1 ? 0.8 : clamp(1 - (this.input.heading ?? 165) / (this.canvas.clientHeight || 560), 0.42, 0.72);
+    const beside = aspect > 1 && this.canvas.clientWidth >= 600;
+    const share = beside ? 0.8 : clamp(1 - (this.input.heading ?? 165) / (this.canvas.clientHeight || 560), 0.42, 0.72);
     const span = Math.max((high + 0.3) / share, (wide * 2) / 0.96 / aspect);
     const d = span / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
-    const y = span * 0.5 - 0.12 - span * (aspect > 1 ? 0.09 : 0.11);
+    const y = span * 0.5 - 0.12 - span * (beside ? 0.09 : 0.11);
     this.view.d = lerp(this.view.d, d, ease);
     this.view.y = lerp(this.view.y, y, ease);
     const drift = this.look.x * 0.12;
