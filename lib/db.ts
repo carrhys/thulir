@@ -77,6 +77,7 @@ create table if not exists prefs (
   member_id text primary key references members(id) on delete cascade, drama boolean not null default false);
 alter table prefs add column if not exists tongue text not null default 'ta';
 alter table prefs add column if not exists names boolean not null default false;
+alter table prefs add column if not exists place text not null default 'home';
 alter table members add column if not exists time_zone text;
 alter table members add column if not exists share_time boolean not null default true;
 create table if not exists dates (

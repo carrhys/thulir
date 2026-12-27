@@ -87,6 +87,7 @@ The plant stands in the light of the other person's time of day, and says whethe
 
 ## Moods, gifts and reminders
 
+- **Three places.** Each person can keep the plant in a traditional home, on a window sill or on an office desk, each with its own pot and colours. It changes only their own view of the shared plant.
 - **Gentle unless asked.** "Dramatic plant" is off until a person turns it on, and changes only their own view. It teases the reader and never names or blames a relative.
 - **Thank you, sorry and small gifts.** A lamp, a bud, a filter coffee, jasmine, a mango or laddus wait beside the pot. Only the person they are for can see them. They earn no leaves, so nobody can buy growth.
 - **Streaks** count weeks (or the plant's own rhythm) in a row with a conversation. Rewards are small things in the scene and are never taken away.

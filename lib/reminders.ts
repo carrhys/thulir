@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isPlace, type Place } from './places';
 import type { Db, Queryable } from './db';
 import { dateLine, isRealDay, nameOfDay, nextTime, whenFor, type DateKind } from './dates';
 import { UserError } from './errors';
@@ -72,20 +73,22 @@ export interface Prefs {
   /** Off unless the person asks for it. */
   drama: boolean;
   tongue: Tongue;
+  /** Where this person keeps the plant on their own screen. */
+  place: Place;
   /** Whether reminders on this person's phone may show names while it is locked. */
   names: boolean;
 }
 export const prefsOf = async (q: Queryable, memberId: string): Promise<Prefs> =>
-  (await q.query<Prefs>('select drama, tongue, names from prefs where member_id = $1', [memberId]))[0] ?? { drama: false, tongue: 'ta', names: false };
+  (await q.query<Prefs>('select drama, tongue, names, place from prefs where member_id = $1', [memberId]))[0] ?? { drama: false, tongue: 'ta', names: false, place: 'home' };
 
 export async function setPrefs(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
   const { me } = await open(db, plantId, device);
   const old = await prefsOf(db, me.id);
   const flag = (v: unknown, was: boolean) => (typeof v === 'boolean' ? v : was);
   await db.query(
-    `insert into prefs (member_id, drama, tongue, names) values ($1,$2,$3,$4) on conflict (member_id)
-     do update set drama = excluded.drama, tongue = excluded.tongue, names = excluded.names`,
-    [me.id, flag(body.drama, old.drama), body.tongue === 'ta' || body.tongue === 'en' ? body.tongue : old.tongue, flag(body.names, old.names)]);
+    `insert into prefs (member_id, drama, tongue, names, place) values ($1,$2,$3,$4,$5) on conflict (member_id)
+     do update set drama = excluded.drama, tongue = excluded.tongue, names = excluded.names, place = excluded.place`,
+    [me.id, flag(body.drama, old.drama), body.tongue === 'ta' || body.tongue === 'en' ? body.tongue : old.tongue, flag(body.names, old.names), isPlace(body.place) ? body.place : old.place]);
   return { ok: true };
 }
 

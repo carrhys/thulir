@@ -50,7 +50,7 @@ export function lamp(x: number, z: number, size: number, turn: number): Decor {
   );
   const halo = new THREE.Mesh(
     new THREE.PlaneGeometry(0.62, 0.62),
-    new THREE.MeshBasicMaterial({ map: glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ map: glow(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }),
   );
   body.castShadow = body.receiveShadow = true;
   const tip = new THREE.Group();

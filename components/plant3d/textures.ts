@@ -332,3 +332,95 @@ export function contactShadow() {
     c.fillRect(0, 0, 256, 256);
   });
 }
+
+/** Long grain with a few darker streaks, running left to right. The material gives the colour. */
+export function wood() {
+  const w = 512, h = 512;
+  const hf = field(w, h, (u, v) => 0.6 * fbm(u * 2, v * 34, 34, 4) + 0.4 * fbm(u * 5 + 9, v * 90, 90, 2));
+  const map = toTexture(w, h, (i, x, y, px) => {
+    const n = hf[y * w + x]!;
+    const c = 0.72 + 0.42 * n - (n < 0.36 ? (0.36 - n) * 0.9 : 0);
+    px[i] = byte(c);
+    px[i + 1] = byte(c * 0.985);
+    px[i + 2] = byte(c * 0.96);
+  }, true);
+  const normalMap = normals(hf, w, h, 0.9);
+  for (const t of [map, normalMap]) t.repeat.set(3, 3);
+  return { map, normalMap };
+}
+
+/** A pot in one colour, dipped in another, with flecks in the glaze. */
+export function dippedPot(top: string, dip: string, fleck: string) {
+  const w = 1024, h = 512;
+  return canvas(w, h, (c) => {
+    c.fillStyle = top;
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = dip;
+    c.beginPath();
+    c.moveTo(0, h);
+    // Whole waves, so the two ends meet.
+    for (let x = 0; x <= w; x += 8) c.lineTo(x, h - 118 + Math.sin((x / w) * Math.PI * 4) * 7 + Math.sin((x / w) * Math.PI * 10) * 3);
+    c.lineTo(w, h);
+    c.fill();
+    c.fillStyle = fleck;
+    for (let i = 0; i < 520; i++) {
+      c.globalAlpha = 0.18 + hash(i, 21) * 0.4;
+      c.beginPath();
+      c.ellipse(hash(i, 22) * w, hash(i, 23) * h, 0.8 + hash(i, 24) * 2.4, 0.8 + hash(i, 25) * 1.8, hash(i, 26) * 3, 0, 7);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  });
+}
+
+/** Trees and rooftops far outside, out of focus. White is sky, so the material can colour the hour. */
+export function outside() {
+  const w = 160, h = 120;
+  const small = canvas(w, h, (c) => {
+    c.fillStyle = '#ffffff';
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9; i++) {
+      c.fillStyle = `rgba(255,250,240,${0.3 + hash(i, 31) * 0.3})`;
+      c.fillRect(hash(i, 32) * w, 10 + hash(i, 33) * 40, 20 + hash(i, 34) * 40, 5);
+    }
+    for (let i = 0; i < 12; i++) {
+      const g = 176 + hash(i, 35) * 40;
+      c.fillStyle = `rgb(${g},${g - 6},${g - 10})`;
+      const tall = 10 + hash(i, 36) * 20;
+      c.fillRect(i * 14 - 4 + hash(i, 37) * 6, h - 26 - tall, 9 + hash(i, 38) * 7, tall + 26);
+    }
+    for (let i = 0; i < 46; i++) {
+      c.fillStyle = `rgb(${96 + hash(i, 39) * 50},${140 + hash(i, 40) * 44},${88 + hash(i, 41) * 34})`;
+      c.beginPath();
+      c.arc((i / 45) * w, h - 14 + hash(i, 42) * 10, 7 + hash(i, 43) * 9, 0, 7);
+      c.fill();
+    }
+  });
+  // Shrinking and stretching is a blur every browser can draw.
+  const tiny = canvas(40, 30, (c) => c.drawImage(small.image as HTMLCanvasElement, 0, 0, 40, 30));
+  return canvas(640, 480, (c) => {
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(small.image as HTMLCanvasElement, 0, 0, 640, 480);
+    c.globalAlpha = 0.75;
+    c.drawImage(tiny.image as HTMLCanvasElement, 0, 0, 640, 480);
+  });
+}
+
+/** Somebody's half-finished work. */
+export function laptopScreen() {
+  return canvas(512, 320, (c) => {
+    c.fillStyle = '#1d2740';
+    c.fillRect(0, 0, 512, 320);
+    c.fillStyle = '#2b3958';
+    c.fillRect(0, 0, 112, 320);
+    const ink = ['#7fd1c1', '#ffd23f', '#9fb4e8', '#f29b8a'];
+    for (let i = 0; i < 14; i++) {
+      c.fillStyle = ink[Math.floor(hash(i, 51) * 4)]!;
+      c.fillRect(140 + Math.floor(hash(i, 52) * 3) * 22, 28 + i * 20, 60 + hash(i, 53) * 220, 7);
+      if (i < 9) {
+        c.fillStyle = '#5a6c98';
+        c.fillRect(18, 30 + i * 26, 40 + hash(i, 54) * 40, 6);
+      }
+    }
+  });
+}

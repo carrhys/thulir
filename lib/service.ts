@@ -674,7 +674,7 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     plant.circle === 'family' && !paused && state.stage === 'fresh' && now - lastMine >= schedule(plant.rhythm).nudges[0]! * DAY;
 
   // The plant acts up only for the person looking, and never while they are paused or have just tried.
-  const { drama, tongue, names } = await prefsOf(db, me.id);
+  const { drama, tongue, names, place } = await prefsOf(db, me.id);
   const step = drama && !paused && !state.held && !state.frozen ? stepFor(plant.rhythm, state.quietDays, true) : null;
   const last = state.flowers.at(-1);
 
@@ -684,7 +684,7 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     circle: plant.circle,
     rhythm: plant.rhythm,
     sample: plant.sample,
-    me: { id: me.id, name: me.name!, colour: me.colour, paused, drama, tongue, names, shareTime: me.share_time, timeZone: me.time_zone },
+    me: { id: me.id, name: me.name!, colour: me.colour, paused, drama, tongue, names, place, shareTime: me.share_time, timeZone: me.time_zone },
     people: members.map((m) => ({
       id: m.id,
       name: m.name,

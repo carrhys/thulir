@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Light } from '@/lib/clock';
+import type { Place } from '@/lib/places';
 import type { Bloom, Branch } from '../plant-shape';
 import { CharmMaker, type Charm } from './charms';
 import { Bend, Stem, leafGeometry, petalGeometry, sepalGeometry } from './geometry';
 import { DECOR, type Decor } from './decor';
 import { makeGift, type Gift, type GiftObject } from './gifts';
+import { makeRoom, type Room } from './places';
 import * as tex from './textures';
 
 export type Splash = 'water' | 'leaf' | 'bud' | 'flower';
@@ -24,6 +26,8 @@ export interface SceneInput {
   gifts?: Gift[];
   /** The time of day where the other person is. */
   light?: Light;
+  /** Where this person keeps the plant. */
+  place?: Place;
   /** Pixels to keep clear above the plant for words. */
   heading?: number;
 }
@@ -37,11 +41,11 @@ const POSE = {
 } as const;
 
 /** A plant that is awake stands in the other person's light. Asleep or dry, it keeps its own colours and only dims at night. */
-const LIGHT: Record<Light, { wall: string; sun: string; sunPower: number; sky: number; from: [number, number, number] }> = {
-  morning: { wall: '#9ad9c2', sun: '#ffe9c4', sunPower: 3, sky: 0.36, from: [-4.6, 4.6, 4.8] },
-  day: { wall: '#86d3bf', sun: '#fff0d6', sunPower: 3.1, sky: 0.36, from: [-3.6, 6.2, 5.2] },
-  evening: { wall: '#eda775', sun: '#ffb676', sunPower: 2.9, sky: 0.3, from: [-5.4, 3.3, 4.4] },
-  night: { wall: '#4a5c96', sun: '#b9c8ff', sunPower: 1.55, sky: 0.24, from: [-3.2, 6.2, 5] },
+const LIGHT: Record<Light, { sun: string; sunPower: number; sky: number; from: [number, number, number] }> = {
+  morning: { sun: '#ffe9c4', sunPower: 3, sky: 0.36, from: [-4.6, 4.6, 4.8] },
+  day: { sun: '#fff0d6', sunPower: 3.1, sky: 0.36, from: [-3.6, 6.2, 5.2] },
+  evening: { sun: '#ffb676', sunPower: 2.9, sky: 0.3, from: [-5.4, 3.3, 4.4] },
+  night: { sun: '#b9c8ff', sunPower: 1.55, sky: 0.24, from: [-3.2, 6.2, 5] },
 };
 /** Where gifts stand. Lamps earned by a long streak need the front of the floor, so then gifts move forward. */
 const GIFT_SPOTS = [[-0.84, 0.66], [0.8, 0.78]] as const;
@@ -138,7 +142,12 @@ export class PlantScene {
   private readonly pot = new THREE.Group();
   private readonly plant = new THREE.Group();
   private readonly sun = new THREE.DirectionalLight('#fff0d6', 3.5);
-  private readonly wall: THREE.MeshStandardMaterial;
+  private room!: Room;
+  private place!: Place;
+  private readonly lime = tex.plaster();
+  private readonly body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly lip: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly bounce = new THREE.HemisphereLight('#dff3ff', '#b0553c', 0.35);
   private readonly soil: THREE.MeshStandardMaterial;
   private readonly face = tex.face();
   private readonly gobo: THREE.InstancedMesh;
@@ -168,7 +177,6 @@ export class PlantScene {
   private flowers = new Map<string, FlowerState>();
   private readonly decor = new Map<string, Decor[]>();
   private readonly rim: THREE.MeshStandardMaterial;
-  private readonly kolam: THREE.MeshStandardMaterial;
   private readonly maker = new CharmMaker();
   private readonly charms = new Map<string, CharmState>();
   private readonly gifts = new Map<string, GiftObject & { size: number; heart: THREE.Vector3 }>();
@@ -243,36 +251,14 @@ export class PlantScene {
     pm.dispose();
 
     /* ---- The room ---- */
-    const lime = tex.plaster();
-    this.wall = new THREE.MeshStandardMaterial({ ...lime, color: POSE[input.stage].wall, roughness: 0.94, normalScale: new THREE.Vector2(0.55, 0.55) });
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(18, 12), this.wall);
-    wall.position.set(0, 6, -1.75);
-    const oxide = tex.oxide();
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(18, 12),
-      new THREE.MeshStandardMaterial({ ...oxide, color: '#a8321f', roughness: 0.62, envMapIntensity: 0.55 }),
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.z = 4.25;
-    const band = new THREE.Mesh(
-      new THREE.BoxGeometry(18, 0.3, 0.05),
-      new THREE.MeshStandardMaterial({ color: '#8e2a1b', roughness: 0.75, normalMap: lime.normalMap, normalScale: new THREE.Vector2(0.4, 0.4) }),
-    );
-    band.position.set(0, 0.15, -1.73);
-    const chalkLine = new THREE.Mesh(new THREE.BoxGeometry(18, 0.035, 0.056), new THREE.MeshStandardMaterial({ color: '#f7efe0', roughness: 0.9 }));
-    chalkLine.position.set(0, 0.317, -1.73);
-    this.kolam = new THREE.MeshStandardMaterial({ map: tex.kolam(), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
-    const kolam = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 4.3), this.kolam);
-    kolam.rotation.x = -Math.PI / 2;
-    kolam.position.y = 0.002;
+    const lime = this.lime;
     const contact = new THREE.Mesh(
       new THREE.PlaneGeometry(2.1, 2.1),
       new THREE.MeshBasicMaterial({ map: tex.contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }),
     );
     contact.rotation.x = -Math.PI / 2;
-    contact.position.y = 0.004;
-    for (const o of [wall, floor, band, chalkLine, kolam]) o.receiveShadow = true;
-    this.scene.add(wall, floor, band, chalkLine, kolam, contact);
+    contact.position.y = 0.014;
+    this.scene.add(contact);
 
     this.sun.position.set(-3.6, 6.2, 5.2);
     this.sun.target.position.set(0, 1.1, 0);
@@ -283,7 +269,7 @@ export class PlantScene {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.018;
     this.sun.shadow.radius = 7;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight('#dff3ff', '#b0553c', 0.35));
+    this.scene.add(this.sun, this.sun.target, this.bounce);
 
     /* ---- The pot ---- */
     const body = new THREE.LatheGeometry(
@@ -291,9 +277,6 @@ export class PlantScene {
         const t = i / 14;
         return new THREE.Vector2(0.39 + 0.16 * t + 0.035 * Math.sin(t * Math.PI), 0.02 + t * (POT_H - 0.12));
       }), 72, Math.PI);
-    const paint = new THREE.MeshStandardMaterial({ map: tex.potPaint(), roughness: 0.86, normalMap: lime.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
-    const rimShape = [[0.545, 0.72], [0.6, 0.725], [0.625, 0.745], [0.628, 0.83], [0.612, 0.857], [0.585, 0.862], [0.56, 0.85], [0.545, 0.8], [0.53, 0.6]];
-    const rim = new THREE.LatheGeometry(new THREE.SplineCurve(rimShape.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(36), 72);
     const clay = new THREE.MeshStandardMaterial({ color: '#ab3a26', roughness: 0.72, normalMap: lime.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), side: THREE.DoubleSide });
     this.rim = clay;
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.385, 0.03, 56), clay);
@@ -323,8 +306,8 @@ export class PlantScene {
       this.m.compose(this.v1.set(Math.cos(a) * r, SOIL_Y + 0.012 + (1 - (r / 0.55) ** 2) * 0.035, Math.sin(a) * r), this.q.random(), this.v2.setScalar(0.5 + rand(i + 200) * 1.3));
       crumbs.setMatrixAt(i, this.m);
     }
-    const bodyMesh = new THREE.Mesh(body, paint);
-    const rimMesh = new THREE.Mesh(rim, clay);
+    const bodyMesh = (this.body = new THREE.Mesh(body, clay));
+    const rimMesh = (this.lip = new THREE.Mesh(new THREE.BufferGeometry(), clay));
     for (const o of [bodyMesh, rimMesh, base, soil, crumbs]) o.castShadow = o.receiveShadow = true;
     facePatch.receiveShadow = true;
     this.pot.add(bodyMesh, rimMesh, base, facePatch, soil, crumbs, this.plant);
@@ -392,8 +375,9 @@ export class PlantScene {
     }
 
     // The first picture is already grown: nothing should sprout just because a page opened.
+    this.settle();
     const pose = this.lit();
-    this.wall.color.set(pose.wall);
+    this.room.back.color.set(pose.wall);
     this.sun.position.set(...pose.from);
     this.droop = pose.droop;
     this.dry = pose.dry;
@@ -406,8 +390,9 @@ export class PlantScene {
     this.pose();
     this.fit(1);
 
-    this.watch = new IntersectionObserver(([e]) => {
-      this.visible = e!.isIntersecting;
+    this.watch = new IntersectionObserver((seen) => {
+      // A busy phone can report leaving and coming back together. Only the last one is true now.
+      this.visible = seen.at(-1)!.isIntersecting;
       this.wake();
     });
     this.watch.observe(canvas);
@@ -424,6 +409,11 @@ export class PlantScene {
 
   update(input: SceneInput) {
     this.input = input;
+    if ((input.place ?? 'home') !== this.place) {
+      this.settle();
+      this.room.back.color.set(this.lit().wall);
+      this.squash.v += 0.35;
+    }
     this.sync(false);
     this.wake();
   }
@@ -463,6 +453,7 @@ export class PlantScene {
   }
 
   dispose() {
+    this.room.dispose();
     this.off.abort();
     cancelAnimationFrame(this.frame);
     this.watch.disconnect();
@@ -594,10 +585,24 @@ export class PlantScene {
     });
   }
 
+  /** Sets the plant down in another place, in the pot that belongs there. */
+  private settle() {
+    this.room?.dispose();
+    this.place = this.input.place ?? 'home';
+    this.room = makeRoom(this.place, this.lime);
+    this.scene.add(this.room.group);
+    this.body.material = this.room.paint;
+    this.lip.geometry.dispose();
+    this.lip.geometry = new THREE.LatheGeometry(new THREE.SplineCurve(this.room.rim.shape.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(36), 72);
+    this.bounce.groundColor.set(this.room.bounce);
+    this.gobo.visible = this.room.leafShade;
+    this.syncRewards();
+  }
+
   /** The colours of the room now. */
   private lit() {
     const p = POSE[this.input.stage], l = LIGHT[this.input.light ?? 'day'];
-    if (this.input.stage === 'fresh') return { ...p, ...l };
+    if (this.input.stage === 'fresh') return { ...p, ...l, wall: this.room.walls[this.input.light ?? 'day'] };
     return this.input.light === 'night' ? { ...p, sunPower: p.sunPower * 0.72, sky: p.sky * 0.8, from: l.from } : { ...p, from: l.from };
   }
 
@@ -609,8 +614,12 @@ export class PlantScene {
       for (const d of made) (d.onPot ? this.pot : this.scene).add(d.object);
       this.decor.set(id, made);
     }
-    if (have.includes('brass') && this.rim.metalness < 0.5) this.rim.setValues({ color: '#d8a544', metalness: 0.92, roughness: 0.3, envMapIntensity: 1.7 });
-    if (have.includes('kolam')) this.kolam.color.set('#ffc83d');
+    const { color, roughness } = this.room.rim;
+    this.rim.setValues({ color, roughness, metalness: 0, envMapIntensity: 1 });
+    if (have.includes('brass')) this.rim.setValues({ color: '#d8a544', metalness: 0.92, roughness: 0.3, envMapIntensity: 1.7 });
+    const gold = have.includes('kolam');
+    this.room.kolam.visible = this.room.drawn || gold;
+    this.room.kolam.material.color.set(gold ? '#ffc83d' : '#ffffff');
   }
 
   private makeFlower(f: Bloom): FlowerState {
@@ -934,7 +943,7 @@ export class PlantScene {
     this.sun.intensity += (p.sunPower - this.sun.intensity) * ease;
     this.sun.color.lerp(this.c1.set(p.sun), ease);
     this.sun.position.lerp(this.v1.set(...p.from), ease);
-    this.wall.color.lerp(this.c1.set(p.wall), ease);
+    this.room.back.color.lerp(this.c1.set(p.wall), ease);
     this.scene.environmentIntensity += (p.sky - this.scene.environmentIntensity) * ease;
     this.soil.color.set('#4a2f20').lerp(this.c1.set('#1f120b'), this.wet).lerp(this.c1.set('#8a6a50'), this.dry * 0.6 * (1 - this.wet));
     this.soil.roughness = 1 - this.wet * 0.55;

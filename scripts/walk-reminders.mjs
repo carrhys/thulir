@@ -86,6 +86,17 @@ await tap('Close');
 assert.equal(await page.getByTestId('words').getAttribute('data-mood'), 'sleepy');
 await snap('drama-off', true);
 
+// Another place changes the picture and the colours, and is remembered.
+for (const place of ['Window sill', 'Office desk']) {
+  await page.getByRole('button', { name: /^Move the plant/ }).click();
+  await page.getByRole('dialog').getByText(place).click();
+  await page.locator('label', { hasText: place }).locator('input:checked').waitFor();
+  await tap('Close');
+  await snap(place.toLowerCase().replace(' ', '-'), true);
+}
+await page.reload();
+await page.locator('[data-place=desk]').waitFor();
+
 // Hand the service worker a message exactly as a phone would.
 const cdp = await ctx.newCDPSession(page);
 let registration;

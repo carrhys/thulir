@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PLACES } from '@/lib/places';
 import { timeThere } from '@/lib/clock';
 import { hexOf } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
@@ -12,6 +13,7 @@ import { GiftCard, GIFTS, GiveSheet } from './GestureSheets';
 import { NoteSheet, readAloud } from './NoteSheet';
 import { PlantStage } from './PlantStage';
 import type { SceneInput, Splash, Touched } from './plant3d/scene';
+import { PlaceSheet } from './PlaceSheet';
 import { ReminderInvite, RemindersSheet } from './Reminders';
 import { CallSheet, FlowersSheet, ListenSheet, LogSheet, PeopleSheet, TalkSheet, VoiceNote, VoiceSheet } from './sheets';
 import { StorySheet, TellSheet } from './StorySheets';
@@ -20,7 +22,7 @@ import { Icon } from './ui';
 import { usePlantVoice } from './usePlantVoice';
 import { usePush } from './usePush';
 
-type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'give' | 'streak' | 'dates' | 'reminders';
+type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'give' | 'streak' | 'dates' | 'reminders' | 'place';
 
 export function PlantScreen({ id }: { id: string }) {
   const { data: v, error, refresh } = useLive<PlantView>(`plants/${id}`);
@@ -157,7 +159,7 @@ export function PlantScreen({ id }: { id: string }) {
   const quiet = !request && !called && !confirm && !newVoices.length && !newStories.length && !used[0];
 
   return (
-    <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light}>
+    <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light} data-place={v.me.place}>
       <section className="wall" data-testid="wall">
         <div className="wall-head">
           <h1>{v.name}</h1>
@@ -293,6 +295,7 @@ export function PlantScreen({ id }: { id: string }) {
               <span>{v.dates[0] ? `${v.dates[0].name} next` : 'Add a birthday'}</span>
             </button>
             <button className="tile" onClick={() => setOpen('reminders')}><strong>Reminders</strong><span>{push.state === 'on' ? 'On for this phone' : 'Off for this phone'}</span></button>
+            <button className="tile wide" onClick={() => { scrollTo({ top: 0 }); setOpen('place'); }}><strong>Move the plant</strong><span>{PLACES[v.me.place].name}</span></button>
           </nav>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <button className="link" onClick={() => setOpen('flowers')}>All your flowers ({v.flowers.length})</button>
@@ -340,6 +343,7 @@ export function PlantScreen({ id }: { id: string }) {
       {open === 'note' && <NoteSheet v={v} people={others} start={waiting ?? null} onClose={close} refresh={refresh} />}
       {open === 'streak' && <StreakSheet v={v} onClose={close} />}
       {open === 'dates' && <DatesSheet v={v} onClose={close} refresh={refresh} />}
+      {open === 'place' && <PlaceSheet v={v} onClose={close} refresh={refresh} />}
       {open === 'reminders' && <RemindersSheet v={v} push={push} onClose={close} refresh={refresh} />}
       {opened && <StorySheet key={opened.id} v={v} story={opened} refresh={refresh} onClose={() => setStory(null)}
         onAsk={(who, question) => call(who, question)} onReply={(who) => { setStory(null); sendVoice(who); }} />}
@@ -383,6 +387,7 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
       loudness={loudness}
       light={light}
       heading={heading}
+      place={v.me.place}
       rewards={earned(v.streak.best)}
       charms={v.stories.map((x) => ({ id: x.id, memberId: x.by }))}
       gifts={v.gestures.map((x) => ({ id: x.id, kind: x.kind }))}

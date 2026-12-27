@@ -6,6 +6,7 @@ import { SCRIPTS } from '@/lib/moods';
 import { DAY } from '@/lib/plant';
 import { quoteIsReal } from '@/lib/sarvam';
 import { SAMPLE_STORY } from '@/lib/samples';
+import { setPrefs } from '@/lib/reminders';
 import * as s from '@/lib/service';
 import * as t from '@/lib/stories';
 import { existsSync } from 'node:fs';
@@ -173,4 +174,16 @@ describe('good time to call', () => {
 
 it('has a recording of everything the plant can say', () => {
   for (const x of SCRIPTS) for (const l of ['ta', 'en']) expect(existsSync(`public/voice/${x.id}.${l}.mp3`), x.id).toBe(true);
+});
+
+it('moves the plant for one person only, and ignores places that do not exist', async () => {
+  const f = await family();
+  const at = async (d: string) => (await s.viewPlant(db, d, f.id)).me.place;
+  expect(await at(f.kavi)).toBe('home');
+  await setPrefs(db, f.kavi, f.id, { place: 'desk' });
+  await setPrefs(db, f.kavi, f.id, { drama: true });
+  await setPrefs(db, f.kavi, f.id, { place: 'moon' });
+  await setPrefs(db, f.kavi, f.id, { place: 'toString' });
+  expect(await at(f.kavi)).toBe('desk');
+  expect(await at(f.paatti)).toBe('home');
 });
