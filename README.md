@@ -32,7 +32,7 @@ To see two people join, open the invitation link in a second browser or a privat
 | Command | What it does |
 |---|---|
 | `npm test` | Tests the plant's rules, invitations, privacy and daily limits |
-| `npm run check:sarvam` | Makes one real call to each Sarvam product |
+| `npm run check:sarvam` | Makes one real call to each Sarvam product. Add `-- photo.jpg ta-IN` to have Vision read a page of your own |
 | `npm run build && npm start`, then `node scripts/walkthrough.mjs` | Drives two browsers through the whole journey and saves pictures |
 | The same, then `node scripts/walk-reminders.mjs` | Streaks, special days, the plant's moods and a notification |
 | `node scripts/make-voice.mjs` | Records the plant's lines again after one is changed |

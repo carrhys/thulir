@@ -37,3 +37,20 @@ const chat = await call('/v1/chat/completions', {
   messages: [{ role: 'user', content: `Suggest one short question to ask Appa next time, in Tamil, from this note: ${heard.transcript}` }],
 });
 console.log('Sarvam 105B asked', chat.choices[0].message.content);
+
+// Vision goes through the app's own code, so this also proves how its answer is read.
+// Your own page: npm run check:sarvam -- letter.jpg ta-IN
+const { readFileSync } = await import('node:fs');
+const { registerHooks } = await import('node:module');
+registerHooks({ resolve: (name, ctx, next) => next(/^\.\.?\/[^.]*$/.test(name) ? `${name}.ts` : name, ctx) });
+const { readPage } = await import('../lib/sarvam.ts');
+const { SAMPLE_LETTER } = await import('../lib/samples.ts');
+const [photo = `public${SAMPLE_LETTER.url}`, language = 'ta-IN'] = process.argv.slice(2);
+const began = Date.now();
+const page = await readPage(new Blob([readFileSync(photo)], { type: 'image/jpeg' }), language);
+console.log(`Vision read ${photo} in ${((Date.now() - began) / 1000).toFixed(1)} s:\n${page.words}`);
+if (!process.argv[2]) {
+  const list = (s) => s.split(/\s+/);
+  const got = new Set(list(page.words)), all = list(SAMPLE_LETTER.words);
+  console.log(`${all.filter((w) => got.has(w)).length} of the ${all.length} words match the sample letter exactly.`);
+}
