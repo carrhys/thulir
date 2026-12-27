@@ -130,6 +130,17 @@ export const skipped = {
   add: (key: string) => store.set(`thulir:skip:${key}`, '1'),
 };
 
+/** The day as this phone sees it, such as 2026-12-27. */
+export const phoneDay = (at = new Date()) => [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+/** Who was just called, kept for the rest of the day because phones often reload a page after a long call. */
+export const pendingCall = {
+  get(plantId: string): string | null {
+    const [day, who] = store.get(`thulir:called:${plantId}`).split(' ');
+    return day === phoneDay() && who ? who : null;
+  },
+  set: (plantId: string, who: string | null) => store.set(`thulir:called:${plantId}`, who ? `${phoneDay()} ${who}` : ''),
+};
+
 /** Digits with a country code. Ten digits are taken as an Indian number. */
 export function dialable(raw: string): string | null {
   const plus = raw.trim().startsWith('+');

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { DateKind } from '@/lib/dates';
 import type { PlantView } from '@/lib/service';
 import { api, useAction } from './client';
-import { Sheet } from './ui';
+import { Sheet, SureButton } from './ui';
 
 type Day = PlantView['dates'][number];
 const MONTHS = Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, m, 1)));
@@ -55,8 +55,8 @@ export function DatesSheet({ v, onClose, refresh }: { v: PlantView; onClose: () 
           {v.dates.map((d) => (
             <li key={d.id}>
               <span className="grow"><strong>{d.name}</strong><br /><span className="soft">{written(d.on)}, {away(d.inDays)}{turning(d)}</span></span>
-              <button className="link" disabled={act.busy} aria-label={`Remove ${d.name}`}
-                onClick={() => act.run(async () => { await api(`plants/${v.id}/dates/${d.id}/delete`, {}); await refresh(); })}>Remove</button>
+              <SureButton label="Remove" name={`Remove ${d.name}`} question={`Remove ${d.name} for everyone in this plant?`} yes="Remove it" busy={act.busy}
+                onYes={() => act.run(async () => { await api(`plants/${v.id}/dates/${d.id}/delete`, {}); await refresh(); })} />
             </li>
           ))}
         </ul>

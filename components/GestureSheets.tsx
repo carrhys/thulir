@@ -49,7 +49,7 @@ export function GiveSheet({ v, people, to, onClose, onSent, refresh }: {
       onSent(`${person.name} will find it beside the plant.`, thenVoice ? who : null);
     });
   return (
-    <Sheet title={here.length > 1 ? 'Leave something' : `Leave ${person.name} something`} onClose={onClose}>
+    <Sheet title={here.length > 1 ? 'Leave something' : `Leave ${person.name} something`} onClose={onClose} unsent={!!words.trim()}>
       {here.length > 1 && (
         <fieldset>
           <legend>Who is it for?</legend>

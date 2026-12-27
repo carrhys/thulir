@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { COLOURS } from '@/lib/colours';
 import { FlowerArt, paintedHouse } from './PlantArt';
+import { sheetOpened } from './sheet-history';
 
 export function Icon({ name, size = 24 }: { name: 'close' | 'people' | 'back' | 'mic' | 'stop' | 'sound' | 'call' | 'clock'; size?: number }) {
   const d = {
@@ -21,8 +22,29 @@ export function Icon({ name, size = 24 }: { name: 'close' | 'people' | 'back' | 
   );
 }
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** Lets a recorder tell its sheet that something is being recorded. */
+const Recording = createContext<(on: boolean) => void>(() => {});
+
+export function Sheet({ title, onClose, unsent = false, children }: {
+  title: string;
+  onClose: () => void;
+  /** Something here would be lost by closing: a recording, or words that are not saved. */
+  unsent?: boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [recording, setRecording] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const losing = unsent || recording;
+  // Every way out comes through here: the X, a tap outside, Escape and the phone's Back button.
+  const leave = () => {
+    if (!losing) return onClose();
+    setAsking(true);
+    ref.current?.scrollTo({ top: 0 });
+  };
+  const latest = useRef(leave);
+  latest.current = leave;
+  useEffect(() => sheetOpened(() => latest.current()), []);
   useEffect(() => {
     const el = ref.current!;
     if (!el.open) el.showModal();
@@ -34,20 +56,52 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        leave();
       }}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onClick={(e) => e.target === ref.current && leave()}
     >
       <div className="sheet">
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button className="round" onClick={onClose} aria-label="Close">
+          <button className="round" onClick={leave} aria-label="Close">
             <Icon name="close" />
           </button>
         </div>
-        {children}
+        {asking && losing && (
+          <div className="sure" role="alert" data-testid="unsent">
+            <p><strong>{recording ? 'Still recording.' : 'This is not saved yet.'}</strong> Closing throws it away.</p>
+            <div className="row">
+              <button type="button" className="btn main small" onClick={() => setAsking(false)}>Keep it</button>
+              <button type="button" className="btn line small" onClick={onClose}>Throw it away</button>
+            </div>
+          </div>
+        )}
+        <Recording value={setRecording}>{children}</Recording>
       </div>
     </dialog>
+  );
+}
+
+/** A button that asks once more before something is gone for good. */
+export function SureButton({ label, name, question, yes, busy, onYes }: {
+  label: string;
+  /** What is read out, where the label alone does not say what goes. */
+  name?: string;
+  question: string;
+  yes: string;
+  busy: boolean;
+  onYes: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" className="link" aria-label={name} disabled={busy} onClick={() => setAsking(true)}>{label}</button>;
+  return (
+    <div className="sure" role="alert">
+      <p>{question}</p>
+      <div className="row">
+        <button type="button" className="btn danger small" disabled={busy} onClick={onYes}>{yes}</button>
+        <button type="button" className="btn line small" disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
+      </div>
+    </div>
   );
 }
 
@@ -85,6 +139,11 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
   const rec = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const dropped = useRef(false);
+  const setRecording = useContext(Recording);
+  useEffect(() => {
+    setRecording(state === 'on');
+    return () => setRecording(false);
+  }, [state, setRecording]);
 
   useEffect(() => {
     dropped.current = false;

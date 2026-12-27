@@ -155,6 +155,10 @@ details[open] > summary { margin-bottom: 8px; }
 .voice audio { width: 100%; }
 .paper > .voice { border: 0; padding: 0; }
 
+.sure { display: grid; gap: 10px; background: #fdeab0; color: #4a3200; border-radius: 10px; padding: 12px 14px; }
+.garland li:has(.sure) { flex-wrap: wrap; }
+.garland .sure { flex: 1 1 100%; }
+
 .person { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .person > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .knot { width: 14px; height: 22px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1.5px rgb(61 18 11 / .3); }
@@ -274,7 +278,6 @@ progress::-moz-progress-bar { background: var(--leaf); }
   .says { margin: 14px 36px 0; }
 }
 
-.tile.wide { grid-column: 1 / -1; min-height: 64px; }
 .places { display: grid; gap: 10px; }
 .place { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px; border: 2px solid var(--rule); border-radius: var(--radius); background: #fff; cursor: pointer; }
 .place input { position: absolute; opacity: 0; }

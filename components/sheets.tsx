@@ -6,7 +6,8 @@ import { hexOf } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { api, contacts, dialable, emailAddress, phoneContacts, telegramName, useAction, webLink, whatsappName, type Ways } from './client';
-import { FlowerIcon, Icon, Recorder, Sheet } from './ui';
+import { dropSheetEntry } from './sheet-history';
+import { FlowerIcon, Icon, Recorder, Sheet, SureButton } from './ui';
 
 type Person = PlantView['people'][number];
 
@@ -187,7 +188,7 @@ export function VoiceSheet({ v, people, to, onClose, onSent, onInvite, refresh }
       onSent(r, person.name!);
     });
   return (
-    <Sheet title={people.length > 1 ? 'Send a voice note' : `Send ${person.name} a voice note`} onClose={onClose}>
+    <Sheet title={people.length > 1 ? 'Send a voice note' : `Send ${person.name} a voice note`} onClose={onClose} unsent={!!voice}>
       <Who people={people} value={who} onChange={setWho} legend="Who is it for?" />
       {person.status !== 'active' ? (
         <>
@@ -272,7 +273,8 @@ export function VoiceNote({ v, note, refresh, onPlay }: { v: PlantView; note: Pl
       <audio controls preload="none" src={`/api/voices/${note.id}`} aria-label={`Voice note ${mine ? 'to' : 'from'} ${name}`}
         onPlay={() => { onPlay?.(); if (note.isNew) void api(`voices/${note.id}/heard`, {}).catch(() => {}); }} />
       {act.error && <p className="error" role="alert">{act.error}</p>}
-      <button className="link" disabled={act.busy} onClick={() => act.run(async () => { await api(`voices/${note.id}/delete`, {}); await refresh(); })}>Delete for both of you</button>
+      <SureButton label="Delete for both of you" question={`This removes it for you and ${name}. It can’t be brought back.`} yes="Delete it" busy={act.busy}
+        onYes={() => act.run(async () => { await api(`voices/${note.id}/delete`, {}); await refresh(); })} />
     </div>
   );
 }
@@ -347,7 +349,7 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
         {here.length === 1 || !here.some((p) => p.id !== v.me.id && p.status === 'active') ? <p><strong>Nobody else has joined, so the plant will be deleted.</strong></p> : null}
         {act.error && <p className="error" role="alert">{act.error}</p>}
         <div className="row">
-          <button className="btn danger" disabled={act.busy} onClick={() => act.run(async () => { await api(`plants/${v.id}/leave`, {}); router.replace('/'); })}>Leave the plant</button>
+          <button className="btn danger" disabled={act.busy} onClick={() => act.run(async () => { await api(`plants/${v.id}/leave`, {}); await dropSheetEntry(); router.replace('/'); })}>Leave the plant</button>
           <button className="btn line" onClick={() => setLeaving(false)}>Stay</button>
         </div>
       </Sheet>
@@ -415,7 +417,7 @@ function InviteSheet({ v, person, onClose }: { v: PlantView; person: Person; onC
       setLink(location.origin + path);
     });
   return (
-    <Sheet title={`Send ${person.name} the seed`} onClose={onClose}>
+    <Sheet title={`Send ${person.name} the seed`} onClose={onClose} unsent={!!voice && !link}>
       {!link ? (
         <>
           <p>You can add your voice, so {person.name} knows it is from you.</p>

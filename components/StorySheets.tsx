@@ -62,7 +62,7 @@ export function TellSheet({ v, people, onClose, onDone, refresh }: {
     );
   if (draft)
     return (
-      <Sheet title="Is this what you said?" onClose={onClose}>
+      <Sheet title="Is this what you said?" onClose={onClose} unsent>
         <form className="sheet" onSubmit={(e) => { e.preventDefault(); void save(draft.text); }}>
           {draft.sample && <p className="sample">Sample mode. These are example words, not your recording. Type what you said.</p>}
           <label className="field"><span>Your story</span>
@@ -75,7 +75,7 @@ export function TellSheet({ v, people, onClose, onDone, refresh }: {
       </Sheet>
     );
   return (
-    <Sheet title={`Tell ${names} a story`} onClose={onClose}>
+    <Sheet title={`Tell ${names} a story`} onClose={onClose} unsent={!!voice}>
       {voice ? (
         <>
           <audio controls src={voice.url} style={{ width: '100%' }} aria-label="Your story" />
@@ -154,7 +154,7 @@ export function StorySheet({ v, story, onClose, onAsk, onReply, refresh }: {
 
   if (words !== null)
     return (
-      <Sheet title="Correct your words" onClose={() => setWords(null)}>
+      <Sheet title="Correct your words" onClose={() => setWords(null)} unsent={words !== (full?.words ?? '')}>
         <form className="sheet" onSubmit={(e) => {
           e.preventDefault();
           void act.run(async () => { await api(`${at}/words`, { words }); setWords(null); await Promise.all([load(), refresh()]); });
@@ -167,7 +167,7 @@ export function StorySheet({ v, story, onClose, onAsk, onReply, refresh }: {
       </Sheet>
     );
   return (
-    <Sheet title={story.title} onClose={onClose}>
+    <Sheet title={story.title} onClose={onClose} unsent={fixing !== null && fixing !== other?.words}>
       {!full ? (act.error ? <p className="error" role="alert">{act.error}</p> : <p role="status">Opening the story</p>) : (
         <>
           <section className="telling">

@@ -7,7 +7,7 @@ import { hexOf } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { REWARDS, rounds } from '@/lib/streak';
-import { api, skipped, useAction, useLive } from './client';
+import { api, pendingCall, skipped, useAction, useLive } from './client';
 import { DatesSheet, SoonCard } from './Dates';
 import { GiftCard, GIFTS, GiveSheet } from './GestureSheets';
 import { NoteSheet, readAloud } from './NoteSheet';
@@ -32,7 +32,9 @@ export function PlantScreen({ id }: { id: string }) {
   const [calling, setCalling] = useState<{ id: string | null; ask: string }>({ id: null, ask: '' });
   const [giveTo, setGiveTo] = useState<string | null>(null);
   const [toast, setToast] = useState('');
-  const [called, setCalled] = useState<string | null>(null);
+  const [calledId, setCalledId] = useState<string | null>(null);
+  const setCalled = (who: string | null) => { setCalledId(who); pendingCall.set(id, who); };
+  useEffect(() => setCalledId(pendingCall.get(id)), [id]);
   const [voiceTo, setVoiceTo] = useState<string | null>(null);
   // A voice note stays in view while it plays, though it stops being new.
   const [playing, setPlaying] = useState<string[]>([]);
@@ -105,6 +107,7 @@ export function PlantScreen({ id }: { id: string }) {
 
   const name = (mid: string | null) => v.people.find((p) => p.id === mid)?.name ?? 'someone who was here';
   const others = v.people.filter((p) => p.id !== v.me.id && p.status !== 'left');
+  const called = others.some((p) => p.id === calledId) ? calledId : null;
   const only = v.circle === 'pair' ? others[0] : undefined;
   const close = () => { setOpen(null); setStory(null); };
   const call = (who: string | null = null, ask = '') => { setStory(null); setCalling({ id: who, ask }); setOpen('call'); };
@@ -218,6 +221,10 @@ export function PlantScreen({ id }: { id: string }) {
             </div>
           )}
 
+          {!called && !confirm && !request && others.length > 0 && !(invitee && others.length === 1) && (
+            <button className="btn line" onClick={() => setOpen('log')}>We were in touch</button>
+          )}
+
           {newVoices.map((x) => (
             <div className="paper" key={x.id} data-testid="voice">
               <h2>{name(x.from)} sent you a voice note</h2>
@@ -283,7 +290,6 @@ export function PlantScreen({ id }: { id: string }) {
           {v.sample && <p className="sample">This is a sample family. You are real; Paatti, Appa and Meena are not.</p>}
 
           <nav className="tiles" aria-label="More">
-            <button className="tile" onClick={() => setOpen('log')} disabled={!others.length}><strong>We were in touch</strong><span>Tell the plant</span></button>
             <button className="tile" onClick={() => { setGiveTo(null); setOpen('give'); }} disabled={!others.length}><strong>Leave something</strong><span>Thank you, sorry or a gift</span></button>
             <button className="tile" onClick={() => setOpen('note')} disabled={!others.length}><strong>{waiting ? 'Finish your note' : 'Note to yourself'}</strong><span>What to ask next time</span></button>
             <button className="tile" onClick={() => setOpen('streak')} data-testid="streak">
@@ -295,7 +301,7 @@ export function PlantScreen({ id }: { id: string }) {
               <span>{v.dates[0] ? `${v.dates[0].name} next` : 'Add a birthday'}</span>
             </button>
             <button className="tile" onClick={() => setOpen('reminders')}><strong>Reminders</strong><span>{push.state === 'on' ? 'On for this phone' : 'Off for this phone'}</span></button>
-            <button className="tile wide" onClick={() => { scrollTo({ top: 0 }); setOpen('place'); }}><strong>Move the plant</strong><span>{PLACES[v.me.place].name}</span></button>
+            <button className="tile" onClick={() => { scrollTo({ top: 0 }); setOpen('place'); }}><strong>Move the plant</strong><span>{PLACES[v.me.place].name}</span></button>
           </nav>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <button className="link" onClick={() => setOpen('flowers')}>All your flowers ({v.flowers.length})</button>

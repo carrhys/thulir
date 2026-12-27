@@ -57,7 +57,7 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
 
   if (!note)
     return (
-      <Sheet title={draft ? 'Is this what you said?' : 'Leave yourself a note'} onClose={onClose}>
+      <Sheet title={draft ? 'Is this what you said?' : 'Leave yourself a note'} onClose={onClose} unsent={draft ? !!draft.text.trim() : act.busy}>
         {!draft ? (
           <>
             {people.length > 1 && (
@@ -111,7 +111,7 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
 
   if (note.status === 'follow_up')
     return (
-      <Sheet title="One more thing" onClose={onClose}>
+      <Sheet title="One more thing" onClose={onClose} unsent={!!answer.trim()}>
         <form className="sheet" onSubmit={(e) => { e.preventDefault(); void send(`notes/${note.id}/answer`, { answer }, setNote); }}>
           {note.sample && <p className="sample">Sample question, not from Sarvam.</p>}
           <label className="field"><span className="ask">{note.followUp}</span>
@@ -123,7 +123,7 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
     );
 
   return (
-    <Sheet title={note.status === 'used' ? 'For next time' : 'A question for next time'} onClose={onClose}>
+    <Sheet title={note.status === 'used' ? 'For next time' : 'A question for next time'} onClose={onClose} unsent={editing !== null && editing !== note.question}>
       {note.sample && <p className="sample">Sample suggestion, not from Sarvam.</p>}
       {editing === null ? <p className="ask" data-testid="question">{note.question}</p> : (
         <label className="field"><span>Your question</span><textarea value={editing} maxLength={300} onChange={(e) => setEditing(e.target.value)} /></label>
