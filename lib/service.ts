@@ -16,8 +16,12 @@ import {
   type Span,
   type Stage,
 } from './plant';
-import { datesOf, upcoming, wantsDrama } from './reminders';
-import { faceOf, stepFor } from './moods';
+import { offsetOf } from './clock';
+import { gesturesFor } from './gestures';
+import { datesOf, prefsOf, upcoming } from './reminders';
+import { faceOf, sayNow, stepFor } from './moods';
+import { SAMPLE_STORY } from './samples';
+import { storiesFor } from './stories';
 import { readStreak } from './streak';
 import * as sarvam from './sarvam';
 
@@ -55,6 +59,8 @@ export interface MemberRow {
   joined_at: number | null;
   left_at: number | null;
   seq: number;
+  time_zone: string | null;
+  share_time: boolean;
 }
 interface EventRow {
   id: string;
@@ -84,10 +90,10 @@ interface NoteRow {
   created_at: number;
 }
 
-const id = () => randomBytes(12).toString('base64url');
+export const id = () => randomBytes(12).toString('base64url');
 const secret = () => randomBytes(24).toString('base64url');
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-const one = async <T>(q: Queryable, sql: string, params: unknown[] = []) => (await q.query<T>(sql, params))[0] ?? null;
+export const one = async <T>(q: Queryable, sql: string, params: unknown[] = []) => (await q.query<T>(sql, params))[0] ?? null;
 
 export function cleanText(value: unknown, what: string, max: number): string {
   const s = typeof value === 'string' ? value.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
@@ -99,14 +105,15 @@ const oneOf = <T extends string>(value: unknown, options: readonly T[], what: st
   if (!options.includes(value as T)) throw new UserError(`Choose ${what}.`);
   return value as T;
 };
-const zone = (value: unknown): string => {
+const realZone = (value: unknown): string | null => {
   try {
     new Intl.DateTimeFormat('en', { timeZone: String(value) });
-    return String(value);
+    return typeof value === 'string' ? value : null;
   } catch {
-    return 'Asia/Kolkata';
+    return null;
   }
 };
+const zone = (value: unknown): string => realZone(value) ?? 'Asia/Kolkata';
 
 /* ---------- Devices ---------- */
 
@@ -135,7 +142,7 @@ export async function open(q: Queryable, plantId: string, device: string | null,
   if (!plant || !me) throw new UserError('This plant is not on this device.', 404);
   return { plant, me, now: Date.now() + plant.demo_offset };
 }
-const membersOf = (q: Queryable, plantId: string) =>
+export const membersOf = (q: Queryable, plantId: string) =>
   q.query<MemberRow>('select * from members where plant_id = $1 order by seq', [plantId]);
 
 async function freeColour(q: Queryable, plantId: string, wanted?: unknown, except?: string): Promise<string> {
@@ -393,7 +400,7 @@ export async function spend(db: Queryable, bucket: string, limit: number, full: 
   if (row!.count > limit) throw new UserError(full, 429);
 }
 
-async function spendAiCall(db: Queryable, device: string) {
+export async function spendAiCall(db: Queryable, device: string) {
   if (!sarvam.sarvamIsLive()) return;
   for (const [bucket, limit] of [[device, AI_CALLS_PER_DEVICE], ['all', AI_CALLS_TOTAL]] as const)
     await spend(db, bucket, limit, 'That is enough notes for today. Try again tomorrow.');
@@ -551,6 +558,17 @@ export async function deleteVoice(db: Db, device: string, voiceId: string) {
   return { ok: true };
 }
 
+/* ---------- Local time ---------- */
+
+/** Comes from the phone's clock setting when the plant is opened. Others are given the time there, never the place. */
+export async function setClock(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
+  const { me } = await open(db, plantId, device);
+  const share = typeof body.share === 'boolean' ? body.share : me.share_time;
+  // Not sharing also forgets what was stored.
+  await db.query('update members set share_time = $2, time_zone = $3 where id = $1', [me.id, share, share ? realZone(body.timeZone) : null]);
+  return { ok: true };
+}
+
 /* ---------- Pausing and leaving ---------- */
 
 export async function setPaused(db: Db, device: string, plantId: string, paused: boolean) {
@@ -562,12 +580,15 @@ export async function setPaused(db: Db, device: string, plantId: string, paused:
   });
 }
 
-/** Flowers stay, without a name. The person's notes, voice notes and answers go with them. */
+/** Flowers stay, without a name. The person's notes, voice notes, stories, gifts and answers go with them. */
 export async function leave(db: Db, device: string, plantId: string) {
   return db.tx(async (q) => {
     const { me, now } = await open(q, plantId, device, true);
     await q.query('delete from notes where member_id = $1', [me.id]);
     await q.query('delete from voices where from_member = $1 or to_member = $1', [me.id]);
+    await q.query('delete from stories where member_id = $1', [me.id]);
+    await q.query('delete from story_hearers where member_id = $1', [me.id]);
+    await q.query('delete from gestures where from_member = $1 or to_member = $1', [me.id]);
     await q.query('delete from checks where member_id = $1', [me.id]);
     await q.query('delete from dates where member_id = $1', [me.id]);
     await q.query('update invites set revoked = true, voice = null where created_by = $1 and accepted_at is null', [me.id]);
@@ -575,7 +596,7 @@ export async function leave(db: Db, device: string, plantId: string) {
     await q.query(
       `update members set pending_device_id = null, pending_name = null where id in
        (select member_id from invites where created_by = $1)`, [me.id]);
-    await q.query(`update members set status = 'left', name = null, device_id = null, left_at = $2 where id = $1`, [me.id, now]);
+    await q.query(`update members set status = 'left', name = null, device_id = null, time_zone = null, left_at = $2 where id = $1`, [me.id, now]);
     const rest = await one(q, `select 1 from members where plant_id = $1 and status = 'active' and device_id is not null`, [plantId]);
     if (!rest) {
       await q.query('delete from events where plant_id = $1', [plantId]);
@@ -653,8 +674,9 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     plant.circle === 'family' && !paused && state.stage === 'fresh' && now - lastMine >= schedule(plant.rhythm).nudges[0]! * DAY;
 
   // The plant acts up only for the person looking, and never while they are paused or have just tried.
-  const drama = await wantsDrama(db, me.id);
-  const step = drama && !paused && !state.held && !state.frozen && state.stage === 'fresh' ? stepFor(plant.rhythm, state.quietDays, true) : null;
+  const { drama, tongue, names } = await prefsOf(db, me.id);
+  const step = drama && !paused && !state.held && !state.frozen ? stepFor(plant.rhythm, state.quietDays, true) : null;
+  const last = state.flowers.at(-1);
 
   return {
     id: plant.id,
@@ -662,7 +684,7 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     circle: plant.circle,
     rhythm: plant.rhythm,
     sample: plant.sample,
-    me: { id: me.id, name: me.name!, colour: me.colour, paused, drama },
+    me: { id: me.id, name: me.name!, colour: me.colour, paused, drama, tongue, names, shareTime: me.share_time, timeZone: me.time_zone },
     people: members.map((m) => ({
       id: m.id,
       name: m.name,
@@ -670,6 +692,8 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
       // "Joined" is shown so an unused seed can be sent again. A pause is never shown.
       status: m.status,
       leaves: state.leaves[m.id] ?? 0,
+      /** Minutes ahead of UTC, from their own phone's clock. Null when they have not shared it. */
+      clock: m.status === 'active' && m.share_time && m.time_zone ? offsetOf(m.time_zone, Date.now()) : null,
     })),
     plant: {
       stage: state.stage,
@@ -677,6 +701,10 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
       step,
       quietDays: step ? state.quietDays : 0,
       since: state.since,
+      say: sayNow({
+        step, stage: state.stage, nudge: state.nudge && !paused, flowersShown: state.flowersShown,
+        flowers: state.flowers.length, budding: !!last && !last.open, seed: `quiet:${plant.id}:${state.since}:`, tongue,
+      }),
       nudge: state.nudge && !paused,
       flowersShown: state.flowersShown,
     },
@@ -706,6 +734,8 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     voices: voices.map((x) => ({
       id: x.id, from: x.from_member, to: x.to_member, at: x.created_at, isNew: x.to_member === me.id && x.heard_at === null,
     })),
+    stories: await storiesFor(db, plantId, me.id),
+    gestures: await gesturesFor(db, me.id),
     demo: plant.demo
       ? { today, quietDays: state.quietDays, held: state.held, frozen: state.frozen, movedDays: Math.round(plant.demo_offset / DAY) }
       : null,
@@ -749,7 +779,8 @@ export async function moveTime(db: Db, device: string, plantId: string, body: Re
 /** A ready-made family, marked as a sample. Only the viewer is a real person. */
 export async function createSampleFamily(db: Db, device: string, body: Record<string, unknown>) {
   const existing = await one<{ id: string }>(
-    db, `select p.id from plants p join members m on m.plant_id = p.id where p.sample and m.device_id = $1 and m.status = 'active'`, [device]);
+    db, `select p.id from plants p join members m on m.plant_id = p.id where p.sample and m.device_id = $1 and m.status = 'active'
+         and exists (select 1 from stories s where s.plant_id = p.id)`, [device]);
   if (existing) return existing;
   const plantId = id();
   const now = Date.now();
@@ -758,11 +789,13 @@ export async function createSampleFamily(db: Db, device: string, body: Record<st
     await q.query('insert into plants values ($1,$2,$3,$4,$5,$6,true,true,0)', [
       plantId, 'Sample family', 'family', 'weekly', zone(body.timeZone), start]);
     const who: Record<string, string> = {};
-    for (const [name, colour] of [['You', 'hibiscus'], ['Amma', 'marigold'], ['Appa', 'sangu'], ['Meena', 'jasmine']] as const) {
+    for (const [name, colour] of [['You', 'hibiscus'], ['Paatti', 'marigold'], ['Appa', 'sangu'], ['Meena', 'jasmine']] as const) {
       who[name] = id();
+      // Appa works in Singapore and Meena studies in London, so their evenings differ.
+      const place = { You: null, Paatti: 'Asia/Kolkata', Appa: 'Asia/Singapore', Meena: 'Europe/London' }[name];
       await q.query(
-        `insert into members (id, plant_id, device_id, name, colour, status, joined_at) values ($1,$2,$3,$4,$5,'active',$6)`,
-        [who[name], plantId, name === 'You' ? device : null, name, colour, start]);
+        `insert into members (id, plant_id, device_id, name, colour, status, joined_at, time_zone) values ($1,$2,$3,$4,$5,'active',$6,$7)`,
+        [who[name], plantId, name === 'You' ? device : null, name, colour, start, place]);
     }
     const plant = (await one<PlantRow>(q, 'select * from plants where id = $1', [plantId]))!;
     const talk = async (a: string, b: string, kind: Kind, daysAgo: number) => {
@@ -770,15 +803,25 @@ export async function createSampleFamily(db: Db, device: string, body: Record<st
       const e = await record(q, plant, who[a]!, who[b]!, kind, at);
       if (isTalk(kind)) await q.query('update events set confirmed_at = $2 where id = $1', [e.eventId, at + DAY / 24]);
     };
-    await talk('Amma', 'You', 'conversation', 29);
+    await talk('Paatti', 'You', 'conversation', 29);
     await talk('Meena', 'You', 'conversation', 21);
     await talk('Appa', 'Meena', 'conversation', 14);
-    await talk('Amma', 'Meena', 'conversation', 8);
+    await talk('Paatti', 'Meena', 'conversation', 8);
     await talk('Appa', 'You', 'conversation', 6);
     await talk('Meena', 'Appa', 'voice', 4);
-    await talk('Amma', 'You', 'meeting', 3);
+    await talk('Paatti', 'You', 'meeting', 3);
     const soon = localDay(now + 5 * DAY, plant.time_zone).split('-').map(Number);
-    await q.query(`insert into dates values ($1,$2,'birthday','Amma',$3,$4,$5,null,$6,$7)`, [id(), plantId, who.Amma, soon[1], soon[2], who.You, now]);
+    await q.query(`insert into dates values ($1,$2,'birthday','Paatti',$3,$4,$5,null,$6,$7)`, [id(), plantId, who.Paatti, soon[1], soon[2], who.You, now]);
+    const story = id();
+    const s = SAMPLE_STORY;
+    await q.query(
+      `insert into stories (id, plant_id, member_id, title, words, language, url, seconds, created_at) values ($1,$2,$3,$4,$5,'ta-IN',$6,$7,$8)`,
+      [story, plantId, who.Paatti, s.title, s.words, s.url, s.seconds, now - 3 * 3_600_000]);
+    for (const name of ['You', 'Appa', 'Meena']) await q.query('insert into story_hearers values ($1,$2,null)', [story, who[name]]);
+    await q.query(
+      `insert into story_versions (story_id, language, words, question, source_words, url) values ($1,'en-IN',$2,$3,$4,$5)`,
+      [story, s.english.words, s.english.question, s.english.sourceWords, s.english.url]);
+    await q.query(`insert into gestures values ($1,$2,$3,$4,'coffee',$5,$6,null)`, [id(), plantId, who.Appa, who.You, 'One tumbler, extra strong, for your exam week.', now]);
     return { id: plantId };
   });
 }

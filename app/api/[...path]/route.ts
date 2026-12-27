@@ -1,9 +1,12 @@
 import { cookies } from 'next/headers';
+import { after } from 'next/server';
 import { getDb } from '@/lib/db';
 import { UserError } from '@/lib/errors';
+import * as g from '@/lib/gestures';
 import * as push from '@/lib/push';
 import * as r from '@/lib/reminders';
 import * as s from '@/lib/service';
+import * as t from '@/lib/stories';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,11 +41,15 @@ async function guarded(run: () => Promise<Response>): Promise<Response> {
 
 export const GET = (req: Request, ctx: Ctx) =>
   guarded(async () => {
-    const [a, b, c] = (await ctx.params).path;
+    const [a, b, c, d, e] = (await ctx.params).path;
     const db = await getDb();
     const device = await s.deviceFor(db, (await cookies()).get(COOKIE)?.value);
     if (a === 'plants' && !b) return json(await s.listPlants(db, device));
     if (a === 'plants' && b && !c) return json(await s.viewPlant(db, device, b));
+    if (a === 'plants' && b && c === 'stories' && d) {
+      if (!e) return json(await t.openStory(db, device, b, d));
+      if (e === 'audio' || e === 'reading') return sound(req, await t.storyAudio(db, device, b, d, e === 'reading'));
+    }
     if (a === 'invites' && b && !c) return json(await s.viewInvite(db, device, b));
     if (a === 'invites' && b && c === 'voice') return sound(req, await s.inviteVoice(db, b));
     if (a === 'voices' && b && !c) return sound(req, await s.playVoice(db, device, b));
@@ -79,7 +86,7 @@ export const POST = (req: Request, ctx: Ctx) =>
     const form = isForm ? await req.formData() : null;
     const audio = form?.get('audio');
     const voice = audio instanceof Blob ? { bytes: new Uint8Array(await audio.arrayBuffer()), type: audio.type } : null;
-    const body = isForm ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
+    const body = form ? Object.fromEntries([...form].filter(([, x]) => typeof x === 'string')) as Record<string, unknown> : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
 
     if (a === 'plants' && !b) return json(await s.createPlant(db, device, body), 201);
     if (a === 'sample-family') return json(await s.createSampleFamily(db, device, body), 201);
@@ -102,7 +109,30 @@ export const POST = (req: Request, ctx: Ctx) =>
       }
       if (c === 'dates' && d && e === 'delete') return json(await r.removeDate(db, device, b, d));
       if (c === 'dates' && !d) return json(await r.addDate(db, device, b, body), 201);
-      if (c === 'drama') return json(await r.setDrama(db, device, b, body.on === true));
+      if (c === 'prefs') return json(await r.setPrefs(db, device, b, body));
+      if (c === 'clock') return json(await s.setClock(db, device, b, body));
+      if (c === 'gestures' && !d) return json(await g.sendGesture(db, device, b, body), 201);
+      if (c === 'gestures' && d && e === 'seen') return json(await g.seeGesture(db, device, b, d));
+      if (c === 'gestures' && d && e === 'away') return json(await g.putAway(db, device, b, d));
+      if (c === 'stories' && !d) {
+        const made = await t.addStory(db, device, b, body, voice);
+        // The English is made ready while the storyteller puts the phone down.
+        after(() => t.prepareStory(db, made.id));
+        return json(made, 201);
+      }
+      if (c === 'stories' && d) {
+        if (e === 'heard') return json(await t.heardStory(db, device, b, d));
+        if (e === 'write') return json(await t.writeOut(db, device, b, d));
+        if (e === 'words') {
+          const done = await t.editWords(db, device, b, d, body);
+          after(() => t.prepareStory(db, d));
+          return json(done);
+        }
+        if (e === 'translate') return json(await t.translate(db, device, b, d));
+        if (e === 'correct') return json(await t.correct(db, device, b, d, body));
+        if (e === 'read') return json(await t.read(db, device, b, d));
+        if (e === 'delete') return json(await t.removeStory(db, device, b, d));
+      }
       if (c === 'mood') return json(await r.tryMood(db, device, b, body));
       if (c === 'demo' && d === 'talk') return json(await s.sampleTalk(db, device, b));
     }

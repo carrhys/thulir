@@ -45,8 +45,8 @@ describe('moods', () => {
     expect(Array.from({ length: 60 }, (_, d) => stepFor('weekly', d, false)).filter(Boolean)).toHaveLength(2);
   });
   it('keeps its line through one quiet spell', () => {
-    expect(lineFor('sad', 9, 'a')).toEqual(lineFor('sad', 9, 'a'));
-    for (let i = 0; i < 20; i++) expect(lineFor('sad', 9, String(i)).body).not.toContain('{');
+    expect(lineFor('sad', 'a', true, 'ta')).toEqual(lineFor('sad', 'a', true, 'ta'));
+    expect(lineFor('sad', 'a', false, 'en').body).toBe('A good day to say hello.');
   });
 });
 
@@ -64,7 +64,12 @@ describe('special days', () => {
   });
   it('does not remind anyone to call themselves', () => {
     const d = { kind: 'birthday', who: 'Appa' } as const;
-    expect(dateLine(d, 'eve', true)).toBeNull();
-    expect(dateLine(d, 'today', true)!.title).toMatch(/Happy birthday, Appa/);
+    expect(dateLine(d, 'eve', true, true)).toBeNull();
+    expect(dateLine(d, 'today', true, true)!.title).toMatch(/Happy birthday, Appa/);
+  });
+  it('names nobody on a locked phone until that is allowed', () => {
+    for (const kind of ['birthday', 'anniversary', 'other'] as const)
+      for (const when of ['week', 'eve', 'today'] as const)
+        for (const mine of [true, false]) expect(JSON.stringify(dateLine({ kind, who: 'Appa' }, when, mine, false))).not.toContain('Appa');
   });
 });

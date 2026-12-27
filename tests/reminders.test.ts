@@ -34,8 +34,10 @@ async function phone(timeZone = 'Asia/Kolkata') {
   await subscribe(db, d, { endpoint: `https://fcm.googleapis.com/${++n}`, keys: { p256dh: 'a', auth: 'b' }, timeZone });
   return d;
 }
+/** These reminders are about the dramatic plant, so it is switched on unless a test says otherwise. */
 async function plant(d: string, demo = false) {
   const { id } = await s.createPlant(db, d, { name: 'P', myName: 'Kavi', theirName: 'Appa', circle: 'pair', rhythm: 'weekly', timeZone: 'Asia/Kolkata', demo });
+  await r.setPrefs(db, d, id, { drama: true, tongue: 'en', names: true });
   const v = await s.viewPlant(db, d, id);
   return { id, appa: v.people.find((p) => p.name === 'Appa')!.id, me: v.me.id };
 }
@@ -85,10 +87,10 @@ describe('reminders', () => {
   it('is gentle when drama is off', async () => {
     const d = await phone();
     const p = await plant(d);
-    await r.setDrama(db, d, p.id, false);
+    await r.setPrefs(db, d, p.id, { drama: false });
     const heard: string[] = [];
     for (let k = 1; k < 60; k++) heard.push(...(await run(k, 18)));
-    expect(heard).toEqual(['A good day to say hello 🌱', 'A good day to say hello 🌱']);
+    expect(heard).toEqual(Array(2).fill('Your plant has something to say 🌱'));
   });
   it('warns on the last evening of a streak, and tries again if a send fails', async () => {
     const d = await phone();
@@ -155,8 +157,24 @@ it('shows the mood only to someone who wants drama', async () => {
   const p = await plant(d);
   vi.setSystemTime(T0 + 11 * DAY + HOUR);
   expect((await s.viewPlant(db, d, p.id)).plant).toMatchObject({ mood: 'angry', step: 'angry' });
-  await r.setDrama(db, d, p.id, false);
+  await r.setPrefs(db, d, p.id, { drama: false });
   expect((await s.viewPlant(db, d, p.id)).plant).toMatchObject({ mood: 'cheerful', step: null });
+});
+
+it('is gentle until someone asks for drama, and the words match the face', async () => {
+  const d = await phone();
+  const { id } = await s.createPlant(db, d, { name: 'P', myName: 'Kavi', theirName: 'Appa', circle: 'pair', rhythm: 'weekly' });
+  for (const day of [7, 9, 11, 13]) {
+    vi.setSystemTime(T0 + day * DAY + HOUR);
+    const { plant: p } = await s.viewPlant(db, d, id);
+    expect(p.step).toBeNull();
+    expect(['cheerful', 'hopeful']).toContain(p.mood);
+    expect(['calm-hello', 'planted']).toContain(p.say.id);
+  }
+  await r.setPrefs(db, d, id, { drama: true });
+  expect((await s.viewPlant(db, d, id)).plant).toMatchObject({ mood: 'dramatic', step: 'dramatic', say: { id: expect.stringMatching(/^dramatic/), tongue: 'ta' } });
+  vi.setSystemTime(T0 + 23 * DAY + HOUR);
+  expect((await s.viewPlant(db, d, id)).plant).toMatchObject({ stage: 'faded', mood: 'dramatic', say: { id: 'faded-1' } });
 });
 
 it('gives the sample family a streak and a birthday', async () => {
@@ -164,5 +182,5 @@ it('gives the sample family a streak and a birthday', async () => {
   const { id } = await s.createSampleFamily(db, d, { timeZone: 'Asia/Kolkata' });
   const v = await s.viewPlant(db, d, id);
   expect(v.streak).toMatchObject({ count: 5, best: 5 });
-  expect(v.dates[0]).toMatchObject({ name: 'Amma’s birthday', inDays: 5 });
+  expect(v.dates[0]).toMatchObject({ name: 'Paatti’s birthday', inDays: 5 });
 });

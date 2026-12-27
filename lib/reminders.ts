@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Db, Queryable } from './db';
 import { dateLine, isRealDay, nameOfDay, nextTime, whenFor, type DateKind } from './dates';
 import { UserError } from './errors';
-import { faceOf, lineFor, stepFor, streakLine, type Line, type Step } from './moods';
+import { faceOf, lineFor, stepFor, streakLine, type Line, type Step, type Tongue } from './moods';
 import { localDay, type Mood } from './plant';
 import { sendTo, type Message, type Subscription } from './push';
 import { cleanText, open, spend, stateOf, type MemberRow, type PlantRow } from './service';
@@ -68,12 +68,24 @@ export async function removeDate(db: Db, device: string, plantId: string, dateId
 
 /* ---------- The plant's manners ---------- */
 
-export const wantsDrama = async (q: Queryable, memberId: string) =>
-  (await q.query<{ drama: boolean }>('select drama from prefs where member_id = $1', [memberId]))[0]?.drama ?? true;
+export interface Prefs {
+  /** Off unless the person asks for it. */
+  drama: boolean;
+  tongue: Tongue;
+  /** Whether reminders on this person's phone may show names while it is locked. */
+  names: boolean;
+}
+export const prefsOf = async (q: Queryable, memberId: string): Promise<Prefs> =>
+  (await q.query<Prefs>('select drama, tongue, names from prefs where member_id = $1', [memberId]))[0] ?? { drama: false, tongue: 'ta', names: false };
 
-export async function setDrama(db: Db, device: string, plantId: string, on: boolean) {
+export async function setPrefs(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
   const { me } = await open(db, plantId, device);
-  await db.query('insert into prefs (member_id, drama) values ($1,$2) on conflict (member_id) do update set drama = excluded.drama', [me.id, on]);
+  const old = await prefsOf(db, me.id);
+  const flag = (v: unknown, was: boolean) => (typeof v === 'boolean' ? v : was);
+  await db.query(
+    `insert into prefs (member_id, drama, tongue, names) values ($1,$2,$3,$4) on conflict (member_id)
+     do update set drama = excluded.drama, tongue = excluded.tongue, names = excluded.names`,
+    [me.id, flag(body.drama, old.drama), body.tongue === 'ta' || body.tongue === 'en' ? body.tongue : old.tongue, flag(body.names, old.names)]);
   return { ok: true };
 }
 
@@ -91,12 +103,12 @@ async function due(q: Queryable, plant: PlantRow, me: MemberRow, now: number, to
   const { state, streak, pauses } = await stateOf(q, plant, now);
   // A pause stops everything the plant would say to this person.
   if (pauses.some((p) => p.member_id === me.id && p.to_at === null)) return [];
-  const drama = await wantsDrama(q, me.id);
+  const { drama, tongue, names } = await prefsOf(q, me.id);
   const out: Due[] = [];
   for (const d of await datesOf(q, plant.id)) {
     const { on, inDays } = nextTime(d, today);
     const when = whenFor(inDays);
-    const line = when && dateLine(d, when, d.kind === 'birthday' && d.member_id === me.id);
+    const line = when && dateLine(d, when, d.kind === 'birthday' && d.member_id === me.id, names);
     if (line) out.push({ ...line, key: `date:${d.id}:${on}:${when}`, nudge: false, icon: face(when === 'today' ? 'party' : 'cheerful') });
   }
   if (state.frozen || state.held) return out;
@@ -107,7 +119,7 @@ async function due(q: Queryable, plant: PlantRow, me: MemberRow, now: number, to
   // Saying "I'll stop now" makes sense only to someone who has been hearing from the plant.
   if (step && (step !== 'goodbye' || sentBefore(spell)))
     out.push({
-      ...lineFor(step, state.quietDays, spell, drama),
+      ...lineFor(step, spell, drama, tongue),
       key: spell + (drama ? step : `gentle${state.quietDays}`), nudge: true, icon: face(drama ? faceOf(step) : 'hopeful'),
     });
   return out;
@@ -194,18 +206,14 @@ export async function remindDemo(db: Queryable, plantId: string): Promise<void> 
 const SAMPLES: Step[] = ['hello', 'sad', 'angry', 'dramatic'];
 /** Lets someone hear the plant in a chosen mood on their own phone. */
 export async function tryMood(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
-  const { plant } = await open(db, plantId, device);
+  const { me } = await open(db, plantId, device);
   if (!SAMPLES.includes(body.step as Step)) throw new UserError('Choose a mood.');
   const step = body.step as Step;
   await spend(db, `push:${device}`, TESTS_A_DAY, 'The plant has done enough acting for today. Try again tomorrow.');
   const subs = await db.query<Subscription>('select * from push_subs where device_id = $1', [device]);
-  const line = lineFor(step, stepDay(plant, step), randomBytes(4).toString('hex'));
+  const { tongue } = await prefsOf(db, me.id);
+  const line = lineFor(step, randomBytes(4).toString('hex'), true, tongue);
   const sent = await Promise.all(subs.map((s) => sendTo(db, s, { ...line, icon: face(faceOf(step)), url: `/p/${plantId}`, tag: `mood:${plantId}` })));
   if (!sent.some(Boolean)) throw new UserError('It did not reach this phone. Turn reminders off and on again.', 409);
   return { ok: true };
 }
-/** The first quiet day on which the plant would be in this mood. */
-const stepDay = (plant: PlantRow, step: Step) => {
-  for (let d = 0; d < 400; d++) if (stepFor(plant.rhythm, d, true) === step) return d;
-  return 0;
-};

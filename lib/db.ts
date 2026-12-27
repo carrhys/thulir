@@ -74,13 +74,37 @@ create table if not exists pushes (
   device_id text not null references devices(id) on delete cascade, key text not null,
   day text not null, nudge boolean not null, at double precision not null, primary key (device_id, key));
 create table if not exists prefs (
-  member_id text primary key references members(id) on delete cascade, drama boolean not null default true);
+  member_id text primary key references members(id) on delete cascade, drama boolean not null default false);
+alter table prefs add column if not exists tongue text not null default 'ta';
+alter table prefs add column if not exists names boolean not null default false;
+alter table members add column if not exists time_zone text;
+alter table members add column if not exists share_time boolean not null default true;
 create table if not exists dates (
   id text primary key, plant_id text not null references plants(id) on delete cascade,
   kind text not null, who text not null, member_id text references members(id) on delete cascade,
   month integer not null, day integer not null, year integer,
   created_by text not null references members(id) on delete cascade, created_at double precision not null);
 create index if not exists dates_plant on dates(plant_id);
+create table if not exists stories (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  member_id text not null references members(id) on delete cascade,
+  title text, words text, language text not null, audio bytea, audio_type text, url text,
+  seconds double precision, created_at double precision not null);
+create index if not exists stories_plant on stories(plant_id);
+create table if not exists story_hearers (
+  story_id text not null references stories(id) on delete cascade,
+  member_id text not null references members(id) on delete cascade,
+  heard_at double precision, primary key (story_id, member_id));
+create table if not exists story_versions (
+  story_id text not null references stories(id) on delete cascade, language text not null,
+  words text not null, question text, source_words text, by_hand boolean not null default false,
+  audio bytea, audio_type text, url text, primary key (story_id, language));
+create table if not exists gestures (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  from_member text not null references members(id) on delete cascade,
+  to_member text not null references members(id) on delete cascade,
+  kind text not null, words text, created_at double precision not null, seen_at double precision);
+create index if not exists gestures_to on gestures(to_member);
 create table if not exists usage (
   bucket text not null, day text not null, count integer not null, primary key (bucket, day));
 `;

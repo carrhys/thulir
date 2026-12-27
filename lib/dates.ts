@@ -35,8 +35,15 @@ export const nameOfDay = (d: Pick<SpecialDay, 'kind' | 'who'>) =>
 export type When = 'week' | 'eve' | 'today';
 export const whenFor = (inDays: number): When | null => (inDays === 7 ? 'week' : inDays === 1 ? 'eve' : inDays === 0 ? 'today' : null);
 
-/** The person whose birthday it is hears only on the day itself. */
-export function dateLine(d: Pick<SpecialDay, 'kind' | 'who'>, when: When, theirs: boolean): Line | null {
+/** The person whose birthday it is hears only on the day itself. Without `names`, nothing says whose day it is, because a locked phone shows this to anyone. */
+export function dateLine(d: Pick<SpecialDay, 'kind' | 'who'>, when: When, theirs: boolean, names: boolean): Line | null {
+  if (!names) {
+    if (theirs) return when === 'today' ? { title: 'Happy birthday 🎂', body: 'From me and the whole pot. I put on my best leaves.' } : null;
+    const what = d.kind === 'birthday' ? 'A birthday' : d.kind === 'anniversary' ? 'An anniversary' : 'A special day';
+    if (when === 'week') return { title: `${what} is in a week 📅`, body: 'Open Thulir to see whose. Plenty of time to plan.' };
+    if (when === 'eve') return { title: `${what} is tomorrow 🎁`, body: 'Keep five minutes free to call. Open Thulir to see who.' };
+    return { title: `${what} is today 🎉`, body: 'Open Thulir, then call before everyone else does.' };
+  }
   if (theirs) return when === 'today' ? { title: `Happy birthday, ${d.who} 🎂`, body: 'From me and the whole pot. I put on my best leaves.' } : null;
   const name = nameOfDay(d);
   if (when === 'week') return { title: `${name} is in a week 📅`, body: 'Plenty of time to plan something. I will be checking.' };
