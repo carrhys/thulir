@@ -31,7 +31,7 @@ export function Home() {
   const [heading, setHeading] = useState(150);
   useEffect(() => {
     const el = head.current!;
-    const o = new ResizeObserver(() => setHeading(el.offsetTop + el.offsetHeight + 24));
+    const o = new ResizeObserver(() => setHeading(el.offsetTop + el.offsetHeight));
     o.observe(el);
     return () => o.disconnect();
   }, []);
