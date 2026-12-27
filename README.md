@@ -6,6 +6,15 @@ Two people, or a small family, grow one plant by staying in touch. Talk on any a
 
 THULIR never listens to calls and never scores a relationship.
 
+**Try it:** https://thulir-murex.vercel.app. "See a sample family" needs no account and no second person. The sample family and its story are made up, and spoken by computer voices.
+
+## One story, from Tamil to English to a call
+
+1. Paatti taps **Talk**, tells a story in Tamil for up to 30 seconds, and chooses who may hear it.
+2. It hangs on her branch as a fruit. Her grandchild hears Paatti's own voice first, then the same story narrated in English by a clearly marked AI voice.
+3. Under it is one question that came out of the story, with the words it came from. **Ask Paatti about this** opens the app they already use to call.
+4. They tap **We talked**. The plant grows, and when Paatti confirms, the flower opens in both their colours.
+
 ## Run it
 
 Needs Node 22 or later.
@@ -24,7 +33,9 @@ To see two people join, open the invitation link in a second browser or a privat
 |---|---|
 | `npm test` | Tests the plant's rules, invitations, privacy and daily limits |
 | `npm run check:sarvam` | Makes one real call to each Sarvam product |
-| `npm run build && npm start`, then `node scripts/walkthrough.mjs` | Drives two browsers through the whole demo and saves pictures |
+| `npm run build && npm start`, then `node scripts/walkthrough.mjs` | Drives two browsers through the whole journey and saves pictures |
+| The same, then `node scripts/walk-reminders.mjs` | Streaks, special days, the plant's moods and a notification |
+| `node scripts/make-voice.mjs` | Records the plant's lines again after one is changed |
 
 ## Host it
 
@@ -36,11 +47,24 @@ The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and fl
 
 ## How Sarvam is used
 
+### Story Fruits
+
+1. **Saaras** (`saaras:v4`) writes the story out in the language it was told in, and the storyteller corrects names and family words before sharing.
+2. **Sarvam 105B** (`sarvam-105b`) translates it into English, or into Tamil if it was told in English. It is told to keep words such as Thatha and Akka. In our one test story, the two dedicated translation models we tried each got a family word wrong and 105B did not.
+3. **Sarvam 105B** then suggests one question. The server shows it only if the words it says it relied on are really in the story.
+4. **Bulbul** (`bulbul:v3`) narrates the translation. Translation and narration are made once and saved, so each story costs little however often it is heard. Anyone who can hear it can correct the translation.
+
+### The plant's voice
+
+The plant speaks Tamil, or English if you prefer, in a **Bulbul** voice. Its lines are written separately in each language ([`lib/moods.ts`](lib/moods.ts)), because a joke translated word for word stops being one. They are recorded ahead of time, so the plant talks at once and costs nothing to hear.
+
+### Notes to yourself
+
 After a conversation, a person can record a note of about 20 seconds.
 
-1. **Saaras** (`saaras:v4`) writes it out, and the person can correct it.
-2. **Sarvam 105B** (`sarvam-105b`) suggests one thing to ask next time and must copy the words it relied on. The server checks that those words are really in the note. If they are not, the suggestion is not shown.
-3. **Bulbul** (`bulbul:v3`) reads the question aloud.
+1. **Saaras** writes it out, and the person can correct it.
+2. **Sarvam 105B** suggests one thing to ask next time and must copy the words it relied on. The server checks that those words are really in the note. If they are not, the suggestion is not shown.
+3. **Bulbul** reads the question aloud.
 
 If a note is too thin, the app asks one follow-up. If that does not help, it offers a question labelled as general. The calls are in [`lib/sarvam.ts`](lib/sarvam.ts).
 
@@ -58,6 +82,15 @@ THULIR does not place calls or send messages to outside apps itself. It opens th
 Choosing from phone contacts works in Chrome and Samsung Internet on Android. iPhones do not offer it to web pages, so there the number is typed.
 
 A voice note of up to a minute can be sent inside THULIR to anyone who has joined the plant.
+
+The plant stands in the light of the other person's time of day, and says whether it is a good time to call (8 in the morning to 9 at night). Only a clock offset is shared, never a place, and it can be turned off.
+
+## Moods, gifts and reminders
+
+- **Gentle unless asked.** "Dramatic plant" is off until a person turns it on, and changes only their own view. It teases the reader and never names or blames a relative.
+- **Thank you, sorry and small gifts.** A lamp, a bud, a filter coffee, jasmine, a mango or laddus wait beside the pot. Only the person they are for can see them. They earn no leaves, so nobody can buy growth.
+- **Streaks** count weeks (or the plant's own rhythm) in a row with a conversation. Rewards are small things in the scene and are never taken away.
+- **Reminders** come at most once a day: special days in the morning, the rest between six and nine in the evening. They leave names out of a locked phone until that phone's owner allows them. iPhones need Thulir on the home screen first.
 
 ## The plant's rules
 
@@ -88,9 +121,10 @@ Choices made where the brief left a rule open:
 - What Sarvam keeps is set separately in the Sarvam workspace, under data retention and model training. Check both, then set `SARVAM_PRIVACY_CHECKED=true`. Until then the app asks for test notes only.
 - Notes are private to the phone that made them and shared one at a time.
 - Voice notes between members are stored so the other person can play them. Only the two of them can. They are deleted after 30 days, when either person deletes them, or when either leaves. They are not sent to Sarvam. The sender is not told whether a note was played.
+- Stories are saved until the storyteller removes them or leaves. Only the people the storyteller chose can hear one or know it exists. The recording goes to Sarvam to be written out, and the words to be translated and narrated.
 - Phone numbers, usernames, emails and links stay in the browser that saved them. On phones that let a web page open the contact list, THULIR receives only the one entry the person picks.
 - A phone is recognised by a cookie. That shows which phone it is, not who is holding it, so the person who sent the invitation confirms each new member. Clearing the cookie loses access.
 
 ## Not built yet
 
-Background reminders, photos, keeping a recording, moving a member to a new phone, and ending a plant together.
+Calls inside THULIR, photos and video clips, story languages beyond Tamil and English narration, moving a member to a new phone, and ending a plant together.
