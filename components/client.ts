@@ -1,5 +1,7 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useWords } from './language';
+import { useWait } from './ready';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -30,7 +32,9 @@ export async function api<T>(path: string, body?: object | FormData): Promise<T>
 export function useLive<T>(path: string, every = 3000) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const { tr } = useWords();
   const latest = useRef(0);
+  useWait(!data && !error);
   const refresh = useCallback(async () => {
     const mine = ++latest.current;
     try {
@@ -53,7 +57,8 @@ export function useLive<T>(path: string, every = 3000) {
       document.removeEventListener('visibilitychange', tick);
     };
   }, [refresh, every]);
-  return { data, error, refresh };
+  const shown = useMemo(() => error && new ApiError(tr(error.message), error.status), [error, tr]);
+  return { data, error: shown, refresh };
 }
 
 /** Moves a set of named numbers toward their targets. New names start at 0. */
@@ -95,6 +100,7 @@ export function useTween(target: Record<string, number>, ms = 1300): Record<stri
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { tr } = useWords();
   const run = useCallback(async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError('');
@@ -106,7 +112,7 @@ export function useAction() {
       setBusy(false);
     }
   }, []);
-  return { busy, error, run, setError };
+  return { busy, error: tr(error), run, setError };
 }
 
 const store = {
@@ -124,6 +130,11 @@ const store = {
       /* Private browsing: the value is simply not remembered. */
     }
   },
+};
+/** Who the introduction was tried with, for the form that follows. It stays out of the address, and so out of server logs. */
+export const meant = {
+  get: () => store.get('thulir:meant'),
+  set: (name: string) => store.set('thulir:meant', name),
 };
 export const skipped = {
   has: (key: string) => store.get(`thulir:skip:${key}`) === '1',

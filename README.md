@@ -45,6 +45,17 @@ It runs on Vercel, in the same US East region as its Neon Postgres database (`ve
 
 The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and floor are all made in code (`components/plant3d`), so the app downloads no models or pictures. Brush the leaves, tap a flower to see who talked and when, tap a thread to see whose branch it is, pat the pot, or drag to turn it. It moves less when the phone asks for reduced motion, lowers its detail when a phone struggles, and falls back to a drawn plant where 3D is not available.
 
+## Languages on screen
+
+People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. The invitation, the introduction, and everything needed in the first weeks (the cards on the plant, Listen, Talk, Call, and telling the plant) are in all three. Telling a story, letters, notes, gifts, special days, streaks and reminders are still in English.
+
+## The first visit
+
+- **Opening.** The floor's kolam draws itself in one unbroken line while the app loads, then lies down on the plant's floor. It is part of the first page the server sends, leaves as soon as the page is ready, and is not shown again while moving around the app.
+- **Trying the plant.** A new visitor picks someone they have been meaning to call and grows a pretend plant with them in five taps, on the same 3D plant and rules as the real one. The form that follows already has that person's name, which stays on the phone.
+- **Hearing the invitation.** Someone who finds reading hard can have the page explained aloud in their language. **Bulbul** says it once and the recording is kept. If Sarvam cannot be reached, the phone's own voice says it.
+- **Joining.** The first time someone sees a plant they have joined, it greets them aloud in Tamil, Hindi or English (**Bulbul**), and a card says what Listen, Talk and Call do.
+
 ## How Sarvam is used
 
 ### Story Fruits

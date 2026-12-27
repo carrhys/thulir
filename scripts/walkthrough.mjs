@@ -42,9 +42,17 @@ const appa = await phone('appa');
 
 await kavi.goto(URL_);
 await snap(kavi, 'home');
-await kavi.getByRole('link', { name: 'Plant a seed' }).click();
+// The introduction, tried with the person it will be planted with.
+await tap(kavi, 'Appa');
+await tap(kavi, 'We talked');
+await tap(kavi, 'Appa says yes');
+await snap(kavi, 'introduction');
+await tap(kavi, 'Let three quiet weeks pass');
+await tap(kavi, 'Wake it up');
+await kavi.getByRole('link', { name: 'Plant a seed with Appa' }).click();
 await kavi.getByLabel('Your name').fill('Kavi');
-await kavi.getByLabel('Who do you want to grow it with?').fill('Appa');
+assert.equal(await kavi.getByLabel('Who do you want to grow it with?').inputValue(), 'Appa');
+await kavi.getByText('More choices').click();
 await kavi.getByLabel('Name your plant').fill('Appa and me');
 await kavi.getByLabel(/demo plant/).check();
 await snap(kavi, 'create');
@@ -53,7 +61,6 @@ await words(kavi, 'Freshly planted');
 await snap(kavi, 'new-plant');
 
 await tap(kavi, 'Send Appa the seed');
-await tap(kavi, 'Send the seed');
 await tap(kavi, 'Record a message');
 await kavi.waitForTimeout(1500);
 await tap(kavi, 'Stop recording');
@@ -71,7 +78,11 @@ await appa.getByRole('heading', { name: 'Your seed is planted' }).waitFor();
 await kavi.getByTestId('request').waitFor();
 await snap(kavi, 'is-this-appa');
 await tap(kavi, 'Yes, let them in');
+await words(appa, 'Hello! I am your plant');
+await snap(appa, 'welcome');
+await tap(appa, 'Got it');
 await words(appa, 'Freshly planted');
+await tap(kavi, 'Got it');
 
 // Appa tells a story in Tamil. Kavi hears Appa's voice, then the same story in English.
 await tap(appa, 'Talk');

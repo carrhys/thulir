@@ -76,7 +76,7 @@ export function Player({ src, label, colour, seconds, preload = 'metadata', audi
             aria-label={`Place in: ${label}`} aria-valuetext={`${clock(at)} of ${clock(total)}`}
             onChange={(e) => { const t = Number(e.target.value); setAt(t); el.current!.currentTime = t; }} />
         </div>
-        <span className="time">{clock(started || !total ? at : total)}</span>
+        <span className="time">{started ? clock(at) : total ? clock(total) : ''}</span>
       </div>
       {failed && <p className="error" role="alert">This could not play. Check your connection and tap play again.</p>}
       <audio

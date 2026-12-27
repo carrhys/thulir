@@ -2,12 +2,15 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PLACES } from '@/lib/places';
+import { GREETING } from '@/lib/words/onboarding';
 import { timeThere } from '@/lib/clock';
 import { hexOf, paint } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { REWARDS, rounds } from '@/lib/streak';
 import { api, pendingCall, skipped, useAction, useLive } from './client';
+import { FirstVisit, SendSeed } from './FirstVisit';
+import { useWords } from './language';
 import { DatesSheet, SoonCard } from './Dates';
 import { GiftCard, GIFTS, GiveSheet } from './GestureSheets';
 import { NoteSheet, readAloud } from './NoteSheet';
@@ -18,6 +21,7 @@ import { ReminderInvite, RemindersSheet } from './Reminders';
 import { LetterSheet } from './LetterSheet';
 import { CallSheet, FlowersSheet, ListenSheet, LogSheet, PeopleSheet, TalkSheet, VoiceNote, VoiceSheet } from './sheets';
 import { StorySheet, TellSheet } from './StorySheets';
+import { Opening } from './Splash';
 import { StreakSheet, earned } from './Streak';
 import { Icon } from './ui';
 import { usePlantVoice } from './usePlantVoice';
@@ -32,6 +36,7 @@ export function PlantScreen({ id }: { id: string }) {
   /** Who a call is for, and what to ask them. */
   const [calling, setCalling] = useState<{ id: string | null; ask: string }>({ id: null, ask: '' });
   const [giveTo, setGiveTo] = useState<string | null>(null);
+  const [inviting, setInviting] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [calledId, setCalledId] = useState<string | null>(null);
   const setCalled = (who: string | null) => { setCalledId(who); pendingCall.set(id, who); };
@@ -41,6 +46,7 @@ export function PlantScreen({ id }: { id: string }) {
   const [playing, setPlaying] = useState<string[]>([]);
   const [, redraw] = useState(0);
   const act = useAction();
+  const { lang, t, time } = useWords();
   const push = usePush();
   // The plant stands clear of whatever it is saying, however long that is.
   const [heading, setHeading] = useState(205);
@@ -93,16 +99,17 @@ export function PlantScreen({ id }: { id: string }) {
     return () => clearTimeout(t);
   }, [toast]);
 
+  if (!v && !error) return <Opening>{t('Opening your plant')}</Opening>;
   if (!v)
     return (
       <main className="house"><div className="floor" style={{ paddingTop: 40 }}><div className="stack">
-        {error ? (
+        {error && (
           <>
             <h1>{error.status === 404 ? 'This plant is not on this phone' : 'The plant could not load'}</h1>
             <p>{error.status === 404 ? 'A plant opens only on the phone that accepted its seed. Ask for a new link to use this one.' : error.message}</p>
             <Link className="btn main" href="/">Go to Thulir</Link>
           </>
-        ) : <p role="status">Opening your plant</p>}
+        )}
       </div></div></main>
     );
 
@@ -110,7 +117,7 @@ export function PlantScreen({ id }: { id: string }) {
   const others = v.people.filter((p) => p.id !== v.me.id && p.status !== 'left');
   const called = others.some((p) => p.id === calledId) ? calledId : null;
   const only = v.circle === 'pair' ? others[0] : undefined;
-  const close = () => { setOpen(null); setStory(null); };
+  const close = () => { setOpen(null); setStory(null); setInviting(null); };
   const call = (who: string | null = null, ask = '') => { setStory(null); setCalling({ id: who, ask }); setOpen('call'); };
 
   const log = (kind: Kind, withId: string) =>
@@ -125,14 +132,14 @@ export function PlantScreen({ id }: { id: string }) {
       }
       setToast(
         r.result === 'already'
-          ? 'Already counted today. Come back tomorrow for more.'
+          ? t('Already counted today. Come back tomorrow for more.')
           : r.result === 'confirmed'
-            ? 'Your colour is in the flower.'
+            ? t('Your colour is in the flower.')
             : kind === 'attempt'
-              ? 'Watered. Trying counts.'
+              ? t('Watered. Trying counts.')
               : kind === 'voice'
-                ? 'One new leaf.'
-                : 'Three new leaves and a bud.',
+                ? t('One new leaf.')
+                : t('Three new leaves and a bud.'),
       );
     });
   const post = (path: string, body: object, done?: string) =>
@@ -157,10 +164,12 @@ export function PlantScreen({ id }: { id: string }) {
 
   const near = others.find((p) => p.id === (newVoices[0]?.from ?? newStories[0]?.by) && p.clock !== null) ?? others.find((p) => p.clock !== null);
   const there = near ? timeThere(near.clock!, Date.now()) : null;
-  const say = v.plant.say;
   const opened = v.stories.find((x) => x.id === story);
   const askPush = (push.state === 'off' || push.state === 'install') && !skipped.has('push') && v.flowers.length > 0;
-  const quiet = !request && !called && !confirm && !newVoices.length && !newStories.length && !used[0];
+  // Somebody has joined, and nothing has grown yet: say once what the three buttons are for.
+  const newHere = !request && !v.sample && !v.flowers.length && others.some((p) => p.status === 'active') && !skipped.has(`welcome:${id}`);
+  const say: { id: string; tongue: string; text: string; means: string | null } = newHere ? { id: 'welcome', tongue: lang, text: t(GREETING), means: null } : v.plant.say;
+  const quiet = !newHere && !request && !called && !confirm && !newVoices.length && !newStories.length && !used[0];
 
   return (
     <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light} data-place={v.me.place}
@@ -168,13 +177,13 @@ export function PlantScreen({ id }: { id: string }) {
       <section className="wall" data-testid="wall">
         <div className="wall-head">
           <h1>{v.name}</h1>
-          <button className="round speak" onClick={() => voice.speak(say)} aria-label={voice.speaking ? 'Stop the plant' : 'Hear the plant'}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
-          <button className="round" onClick={() => setOpen('people')} aria-label="People and settings"><Icon name="people" /></button>
+          <button className="round speak" onClick={() => voice.speak(say)} aria-label={t(voice.speaking ? 'Stop the plant' : 'Hear the plant')}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
+          <button className="round" onClick={() => setOpen('people')} aria-label={t('People and settings')}><Icon name="people" /></button>
         </div>
         <div className="says" ref={bubble}>
           <p role="status" data-testid="words" data-mood={v.plant.mood}>
             <span lang={say.tongue} className="line">{say.text}</span>
-            {say.means && <span className="means">{say.means}</span>}
+            {say.means && !(lang === 'ta' && say.tongue === 'ta') && <span className="means">{say.means}</span>}
           </p>
         </div>
         <LivePlant v={v} heading={heading} splash={splash} light={there?.light} loudness={loudness}
@@ -183,63 +192,65 @@ export function PlantScreen({ id }: { id: string }) {
 
       <section className="floor">
         <div className="stack">
-          {error && <p className="error stale" role="alert"><Icon name="offline" /><span><strong>Not up to date.</strong> {error.message}</span></p>}
+          {error && <p className="error stale" role="alert"><Icon name="offline" /><span><strong>{t('Not up to date.')}</strong> {error.message}</span></p>}
           {voice.failed && <p className="error" role="alert">The plant’s voice could not play. Check your connection and tap again.</p>}
-          {there && (
-            <p className="there" data-testid="there"><strong>{there.time} for {near!.name}</strong> <span>{there.good ? 'A good time to call.' : 'A voice note can wait for the morning.'}</span></p>
+          {there && !newHere && (
+            <p className="there" data-testid="there"><strong>{t('{time} for {name}', { time: time(there.time), name: near!.name! })}</strong> <span>{t(there.good ? 'A good time to call.' : 'A voice note can wait for the morning.')}</span></p>
           )}
+
+          {newHere && <FirstVisit onDone={() => { skipped.add(`welcome:${id}`); voice.stop(); redraw((n) => n + 1); }} />}
 
           {request && (
             <div className="paper" data-testid="request">
-              <h2>Is this {request.invitedAs}?</h2>
-              <p>Someone accepted the seed you sent to {request.invitedAs}{request.name !== request.invitedAs && <> and goes by “{request.name}”</>}. Check with them if you are not sure. They can see nothing until you say yes.</p>
+              <h2>{t('Is this {name}?', { name: request.invitedAs! })}</h2>
+              <p>{t('Someone accepted the seed you sent to {name}. Check with them if you are not sure. They can see nothing until you say yes.', { name: request.invitedAs! })}{request.name !== request.invitedAs && ` ${t('They go by “{name}”.', { name: request.name! })}`}</p>
               <div className="row">
-                <button className="btn main" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: true }, `${request.name} has joined.`)}>Yes, let them in</button>
-                <button className="btn line" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: false }, 'They were not let in. Send a new link when you are ready.')}>No</button>
+                <button className="btn main" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: true }, t('{name} has joined.', { name: request.name! }))}>{t('Yes, let them in')}</button>
+                <button className="btn line" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: false }, 'They were not let in. Send a new link when you are ready.')}>{t('No')}</button>
               </div>
             </div>
           )}
 
           {called && (
             <div className="paper" data-testid="called">
-              <h2>Did you get through to {name(called)}?</h2>
-              <button className="btn main" disabled={act.busy} onClick={() => log('conversation', called)}>We talked</button>
+              <h2>{t('Did you get through to {name}?', { name: name(called) })}</h2>
+              <button className="btn main" disabled={act.busy} onClick={() => log('conversation', called)}>{t('We talked')}</button>
               <div className="thirds">
-                <button className="btn line" disabled={act.busy} onClick={() => log('attempt', called)}>I tried</button>
-                <button className="btn line" disabled={act.busy} onClick={() => log('meeting', called)}>We met</button>
-                <button className="btn line" onClick={() => setCalled(null)}>Not now</button>
+                <button className="btn line" disabled={act.busy} onClick={() => log('attempt', called)}>{t('I tried')}</button>
+                <button className="btn line" disabled={act.busy} onClick={() => log('meeting', called)}>{t('We met')}</button>
+                <button className="btn line" onClick={() => setCalled(null)}>{t('Not now')}</button>
               </div>
             </div>
           )}
 
           {!called && confirm && (
             <div className="paper" data-testid="confirm">
-              <h2>{confirm.kind === 'meeting' ? `Did you and ${name(confirm.by)} meet?` : `Did you and ${name(confirm.by)} talk?`}</h2>
-              <p>Say yes and your colour joins the flower.</p>
+              <h2>{t(confirm.kind === 'meeting' ? 'Did you and {name} meet?' : 'Did you and {name} talk?', { name: name(confirm.by) })}</h2>
+              <p>{t('Say yes and your colour joins the flower.')}</p>
               <div className="row">
-                <button className="btn main" disabled={act.busy} onClick={() => post(`events/${confirm.id}/confirm`, {}, 'Your colour is in the flower.')}>Yes, we did</button>
-                <button className="btn line" onClick={() => { skipped.add(confirm.id); redraw((n) => n + 1); }}>Not now</button>
+                <button className="btn main" disabled={act.busy} onClick={() => post(`events/${confirm.id}/confirm`, {}, t('Your colour is in the flower.'))}>{t('Yes, we did')}</button>
+                <button className="btn line" onClick={() => { skipped.add(confirm.id); redraw((n) => n + 1); }}>{t('Not now')}</button>
               </div>
             </div>
           )}
 
           {!called && !confirm && !request && others.length > 0 && !(invitee && others.length === 1) && (
-            <button className="btn line" onClick={() => setOpen('log')}>We were in touch</button>
+            <button className="btn line" onClick={() => setOpen('log')}>{t('We were in touch')}</button>
           )}
 
           {newVoices.map((x) => (
             <div className="paper" key={x.id} data-testid="voice">
-              <h2>{name(x.from)} sent you a voice note</h2>
+              <h2>{t('{name} sent you a voice note', { name: name(x.from) })}</h2>
               <VoiceNote v={v} note={x} refresh={refresh} onPlay={() => setPlaying((p) => (p.includes(x.id) ? p : [...p, x.id]))} />
-              <button className="btn line small" onClick={() => sendVoice(x.from)}>Reply with your voice</button>
+              <button className="btn line small" onClick={() => sendVoice(x.from)}>{t('Reply with your voice')}</button>
             </div>
           ))}
 
           {newStories.map((x) => (
             <div className="paper" key={x.id} data-testid="story">
-              <h2>{name(x.by)} {x.kind === 'letter' ? 'shared an old letter' : 'told you a story'}</h2>
+              <h2>{t(x.kind === 'letter' ? '{name} shared an old letter' : '{name} told you a story', { name: name(x.by) })}</h2>
               <p className="storied"><span lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</span><span className="soft">{x.seconds ? `${x.seconds} seconds, ` : ''}{x.kind === 'letter' && x.writer ? `${x.writer}’s handwriting, ` : ''}in {x.language}</span></p>
-              <button className="btn main" onClick={() => setStory(x.id)}><Icon name={x.kind === 'letter' ? 'letter' : 'sound'} />{x.kind === 'letter' ? 'Open the letter' : `Hear ${name(x.by)}`}</button>
+              <button className="btn main" onClick={() => setStory(x.id)}><Icon name={x.kind === 'letter' ? 'letter' : 'sound'} />{x.kind === 'letter' ? t('Open the letter') : t('Hear {name}', { name: name(x.by) })}</button>
             </div>
           ))}
 
@@ -276,12 +287,12 @@ export function PlantScreen({ id }: { id: string }) {
           {act.error && <p className="error" role="alert">{act.error}</p>}
 
           {invitee && !request ? (
-            <button className="btn main" onClick={() => setOpen('people')}>Send {invitee.name} the seed</button>
+            <SendSeed name={invitee.name ?? ''} onSend={() => { setInviting(invitee.id); setOpen('people'); }} />
           ) : quiet && others.length > 0 && (
             <div className="paper" data-testid="start">
-              <h2>{only ? `Say something to ${only.name}` : 'Say something to someone here'}</h2>
-              <p>It doesn’t have to be news. What you had for lunch is enough.</p>
-              <button className="btn main" onClick={() => sendVoice(null)}><Icon name="mic" />Send a voice note</button>
+              <h2>{only ? t('Say something to {name}', { name: only.name! }) : t('Say something to someone here')}</h2>
+              <p>{t('It doesn’t have to be news. What you had for lunch is enough.')}</p>
+              <button className="btn main" onClick={() => sendVoice(null)}><Icon name="mic" />{t('Send a voice note')}</button>
             </div>
           )}
 
@@ -292,22 +303,22 @@ export function PlantScreen({ id }: { id: string }) {
           {v.sample && <p className="sample">This is a sample family. You are real; Paatti, Appa and Meena are not.</p>}
 
           <nav className="tiles" aria-label="More">
-            <button className="tile" onClick={() => { setGiveTo(null); setOpen('give'); }} disabled={!others.length}><strong>Leave something</strong><span>Thank you, sorry or a gift</span></button>
-            <button className="tile" onClick={() => setOpen('note')} disabled={!others.length}><strong>{waiting ? 'Finish your note' : 'Note to yourself'}</strong><span>What to ask next time</span></button>
+            <button className="tile" onClick={() => { setGiveTo(null); setOpen('give'); }} disabled={!others.length}><strong>{t('Leave something')}</strong><span>{t('Thank you, sorry or a gift')}</span></button>
+            <button className="tile" onClick={() => setOpen('note')} disabled={!others.length}><strong>{t(waiting ? 'Finish your note' : 'Note to yourself')}</strong><span>{t('What to ask next time')}</span></button>
             <button className="tile" onClick={() => setOpen('streak')} data-testid="streak">
-              <strong>{v.streak.count ? `${rounds(v.streak.count, v.rhythm)} in a row` : 'Start a streak'}</strong>
-              <span>{v.streak.count && !v.streak.safe && !v.streak.held ? (v.streak.daysLeft ? `${v.streak.daysLeft + 1} days left to talk` : 'Ends tonight') : 'Rewards'}</span>
+              <strong>{v.streak.count ? `${rounds(v.streak.count, v.rhythm)} in a row` : t('Start a streak')}</strong>
+              <span>{v.streak.count && !v.streak.safe && !v.streak.held ? (v.streak.daysLeft ? `${v.streak.daysLeft + 1} days left to talk` : 'Ends tonight') : t('Rewards')}</span>
             </button>
             <button className="tile" onClick={() => setOpen('dates')} data-testid="dates">
-              <strong>Special days</strong>
-              <span>{v.dates[0] ? `${v.dates[0].name} next` : 'Add a birthday'}</span>
+              <strong>{t('Special days')}</strong>
+              <span>{v.dates[0] ? `${v.dates[0].name} next` : t('Add a birthday')}</span>
             </button>
-            <button className="tile" onClick={() => setOpen('reminders')}><strong>Reminders</strong><span>{push.state === 'on' ? 'On for this phone' : 'Off for this phone'}</span></button>
-            <button className="tile" onClick={() => { scrollTo({ top: 0 }); setOpen('place'); }}><strong>Move the plant</strong><span>{PLACES[v.me.place].name}</span></button>
+            <button className="tile" onClick={() => setOpen('reminders')}><strong>{t('Reminders')}</strong><span>{t(push.state === 'on' ? 'On for this phone' : 'Off for this phone')}</span></button>
+            <button className="tile" onClick={() => { scrollTo({ top: 0 }); setOpen('place'); }}><strong>{t('Move the plant')}</strong><span>{t(PLACES[v.me.place].name)}</span></button>
           </nav>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <button className="link" onClick={() => setOpen('flowers')}>All your flowers ({v.flowers.length})</button>
-            <Link className="link" href="/">Your plants</Link>
+            <button className="link" onClick={() => setOpen('flowers')}>{t('All your flowers ({n})', { n: v.flowers.length })}</button>
+            <Link className="link" href="/">{t('Your plants')}</Link>
           </div>
 
           {v.demo && (
@@ -332,9 +343,9 @@ export function PlantScreen({ id }: { id: string }) {
           )}
         </div>
         <nav className="dock" aria-label="Stay in touch">
-          <button onClick={() => setOpen('listen')}><Icon name="sound" size={28} />Listen{unheard > 0 && <span className="count" aria-label={`${unheard} new`}>{unheard}</span>}</button>
-          <button onClick={() => setOpen('talk')} disabled={!others.length}><Icon name="mic" size={28} />Talk</button>
-          <button className="call" onClick={() => call()} disabled={!others.length}><Icon name="call" size={28} />Call</button>
+          <button onClick={() => setOpen('listen')}><Icon name="sound" size={28} />{t('Listen')}{unheard > 0 && <span className="count" aria-label={`${unheard} new`}>{unheard}</span>}</button>
+          <button onClick={() => setOpen('talk')} disabled={!others.length}><Icon name="mic" size={28} />{t('Talk')}</button>
+          <button className="call" onClick={() => call()} disabled={!others.length}><Icon name="call" size={28} />{t('Call')}</button>
         </nav>
       </section>
 
@@ -345,9 +356,9 @@ export function PlantScreen({ id }: { id: string }) {
       {open === 'letter' && <LetterSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
       {open === 'give' && <GiveSheet v={v} people={others} to={giveTo} onClose={close} refresh={refresh} onSent={(m, to) => { setToast(m); if (to) sendVoice(to); else close(); }} />}
       {open === 'voice' && <VoiceSheet v={v} people={others} to={voiceTo} onClose={close} refresh={refresh} onInvite={() => setOpen('people')}
-        onSent={(r, who) => { close(); setToast(r.result === 'grew' ? `Sent to ${who}. One new leaf.` : `Sent to ${who}.`); }} />}
+        onSent={(r, who) => { close(); setToast(t(r.result === 'grew' ? 'Sent to {name}. One new leaf.' : 'Sent to {name}.', { name: who })); }} />}
       {open === 'log' && <LogSheet people={others} busy={act.busy} error={act.error} onClose={close} onLog={log} />}
-      {open === 'people' && <PeopleSheet v={v} onClose={close} refresh={refresh} />}
+      {open === 'people' && <PeopleSheet v={v} start={inviting} onClose={close} refresh={refresh} />}
       {open === 'flowers' && <FlowersSheet v={v} onClose={close} />}
       {open === 'note' && <NoteSheet v={v} people={others} start={waiting ?? null} onClose={close} refresh={refresh} />}
       {open === 'streak' && <StreakSheet v={v} onClose={close} />}
@@ -417,23 +428,24 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
 }
 
 function Check({ who, save, done }: { who: string; save: (b: object) => Promise<unknown>; done: () => void }) {
+  const { t } = useWords();
   const [step, setStep] = useState<'glad' | 'anyway'>('glad');
   const act = useAction();
   const answer = (b: object, next: () => void) => act.run(async () => { await save(b); next(); });
   return (
     <div className="paper" data-testid="check">
-      <h2>{step === 'glad' ? `Glad you talked to ${who}?` : 'Would you have called today anyway?'}</h2>
-      <p className="soft">Only for you. Nobody in the plant sees your answer.</p>
+      <h2>{step === 'glad' ? t('Glad you talked to {name}?', { name: who }) : t('Would you have called today anyway?')}</h2>
+      <p className="soft">{t('Only for you. Nobody in the plant sees your answer.')}</p>
       {act.error && <p className="error" role="alert">{act.error}</p>}
       <div className="row">
         {[true, false].map((yes) => (
           <button key={String(yes)} className="btn line" disabled={act.busy}
             onClick={() => step === 'glad' ? answer({ glad: yes }, () => setStep('anyway')) : answer({ wouldHave: yes }, done)}>
-            {yes ? 'Yes' : 'No'}
+            {t(yes ? 'Yes' : 'No')}
           </button>
         ))}
       </div>
-      <button className="link" onClick={done}>Skip</button>
+      <button className="link" onClick={done}>{t('Skip')}</button>
     </div>
   );
 }

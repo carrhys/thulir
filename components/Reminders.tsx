@@ -2,6 +2,7 @@
 import type { PlantView } from '@/lib/service';
 import { api, useAction } from './client';
 import type { usePush } from './usePush';
+import { useWords } from './language';
 import { Sheet } from './ui';
 
 type Push = ReturnType<typeof usePush>;
@@ -9,18 +10,19 @@ const TRY = [['sad', 'Sad'], ['angry', 'Angry'], ['dramatic', 'Dramatic']] as co
 
 /** Shown once, until it is answered. */
 export function ReminderInvite({ push, onOpen, onSkip }: { push: Push; onOpen: () => void; onSkip: () => void }) {
+  const { t } = useWords();
   return (
     <div className="paper" data-testid="invite-push">
       <div className="with-face">
         <img src="/faces/hopeful.png" width="64" height="64" alt="" />
         <div>
-          <h2>May I send you messages?</h2>
-          <p>I’ll remind you of birthdays, and say hello when it’s been quiet. Once a day at most.</p>
+          <h2>{t('May I send you messages?')}</h2>
+          <p>{t('I’ll remind you of birthdays, and say hello when it’s been quiet. Once a day at most.')}</p>
         </div>
       </div>
       <div className="row">
-        <button className="btn main" onClick={onOpen}>{push.state === 'install' ? 'Show me how' : 'Set up reminders'}</button>
-        <button className="btn line" onClick={onSkip}>No thanks</button>
+        <button className="btn main" onClick={onOpen}>{t(push.state === 'install' ? 'Show me how' : 'Set up reminders')}</button>
+        <button className="btn line" onClick={onSkip}>{t('No thanks')}</button>
       </div>
     </div>
   );

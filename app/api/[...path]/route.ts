@@ -6,6 +6,7 @@ import * as g from '@/lib/gestures';
 import * as push from '@/lib/push';
 import * as r from '@/lib/reminders';
 import * as s from '@/lib/service';
+import { spokenPage } from '@/lib/spoken';
 import * as t from '@/lib/stories';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,7 @@ export const GET = (req: Request, ctx: Ctx) =>
   guarded(async () => {
     const [a, b, c, d, e] = (await ctx.params).path;
     const db = await getDb();
+    if (a === 'spoken' && b && c && !d) return sound(req, await spokenPage(db, b, c));
     const device = await s.deviceFor(db, (await cookies()).get(COOKIE)?.value);
     if (a === 'plants' && !b) return json(await s.listPlants(db, device));
     if (a === 'plants' && b && !c) return json(await s.viewPlant(db, device, b));

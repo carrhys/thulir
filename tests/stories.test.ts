@@ -173,6 +173,7 @@ describe('good time to call', () => {
 });
 
 it('has a recording of everything the plant can say', () => {
+  for (const l of ['ta', 'hi', 'en']) expect(existsSync(`public/voice/welcome.${l}.mp3`), l).toBe(true);
   for (const x of SCRIPTS) for (const l of ['ta', 'en']) expect(existsSync(`public/voice/${x.id}.${l}.mp3`), x.id).toBe(true);
 });
 
