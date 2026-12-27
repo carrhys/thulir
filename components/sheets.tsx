@@ -227,11 +227,11 @@ export function ListenSheet({ v, refresh, onStory, onTell, onClose }: {
   return (
     <Sheet title="Listen" onClose={onClose}>
       <section>
-        <h3>Stories</h3>
+        <h3>Stories and letters</h3>
         {v.stories.length ? v.stories.map((x) => (
           <button key={x.id} className="pick" onClick={() => onStory(x.id)}>
-            <Icon name="sound" />
-            <span><strong lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</strong><small>{x.mine ? 'Yours' : name(x.by)}, in {x.language}, {day(x.at)}</small></span>
+            <Icon name={x.kind === 'letter' ? 'letter' : 'sound'} />
+            <span><strong lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</strong><small>{x.kind === 'letter' && x.writer ? `${x.writer}’s letter, from ` : ''}{x.mine ? (x.kind === 'letter' && x.writer ? 'you' : 'Yours') : name(x.by)}, in {x.language}, {day(x.at)}</small></span>
             {x.isNew && <span className="badge">New</span>}
           </button>
         )) : <p>No stories yet. Tell one in 30 seconds, and it hangs on your branch as a fruit. <button className="link inline" onClick={onTell}>Tell a story</button></p>}
@@ -244,12 +244,13 @@ export function ListenSheet({ v, refresh, onStory, onTell, onClose }: {
   );
 }
 
-export type Talk = 'voice' | 'tell' | 'give' | 'note';
+export type Talk = 'voice' | 'tell' | 'letter' | 'give' | 'note';
 export function TalkSheet({ people, waiting, onPick, onClose }: { people: Person[]; waiting: boolean; onPick: (t: Talk) => void; onClose: () => void }) {
   const one = people.length === 1 ? people[0]!.name : null;
   const rows: [Talk, IconName, string, string][] = [
     ['voice', 'mic', 'Send a voice note', `Up to a minute, for ${one ?? 'one person'} only`],
     ['tell', 'story', 'Tell a story', '30 seconds in your language. They can hear it in English too'],
+    ['letter', 'letter', 'Share an old letter', 'A letter or recipe in someone’s handwriting, read aloud'],
     ['give', 'gift', 'Thank you, sorry or a small gift', `Left beside the plant for ${one ?? 'one person'}`],
     ['note', 'note', waiting ? 'Finish your note to yourself' : 'Leave yourself a note', 'Get one good question for next time'],
   ];

@@ -54,6 +54,17 @@ The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and fl
 3. **Sarvam 105B** then suggests one question. The server shows it only if the words it says it relied on are really in the story.
 4. **Bulbul** (`bulbul:v3`) narrates the translation. Translation and narration are made once and saved, so each story costs little however often it is heard. Anyone who can hear it can correct the translation.
 
+### Old letters
+
+A letter, recipe or note in someone's handwriting can hang on the plant beside the stories.
+
+1. The phone shrinks the photo and leaves out where it was taken.
+2. **Sarvam Vision** (`sarvam-vision-v1`, in its handwriting mode) reads the page. Its descriptions of pictures and signatures are dropped, because nobody wrote them.
+3. The person checks the words against the page. Nothing is saved or shared before that.
+4. **Bulbul** reads the letter aloud in its own language, clearly marked as an AI voice, and **Sarvam 105B** translates it and suggests a question, as for stories.
+
+Letters are private in the same way as stories: only the people chosen can open one or know it exists.
+
 ### The plant's voice
 
 The plant speaks Tamil, or English if you prefer, in a **Bulbul** voice. Its lines are written separately in each language ([`lib/moods.ts`](lib/moods.ts)), because a joke translated word for word stops being one. They are recorded ahead of time, so the plant talks at once and costs nothing to hear.
@@ -123,9 +134,10 @@ Choices made where the brief left a rule open:
 - Notes are private to the phone that made them and shared one at a time.
 - Voice notes between members are stored so the other person can play them. Only the two of them can. They are deleted after 30 days, when either person deletes them, or when either leaves. They are not sent to Sarvam. The sender is not told whether a note was played.
 - Stories are saved until the storyteller removes them or leaves. Only the people the storyteller chose can hear one or know it exists. The recording goes to Sarvam to be written out, and the words to be translated and narrated.
+- An old letter's photo goes to Sarvam to be read, and its words to be translated and read aloud. Sarvam's documents say Document AI data is kept for 8 days. The photo and words stay in THULIR until the person who shared them removes the letter or leaves.
 - Phone numbers, usernames, emails and links stay in the browser that saved them. On phones that let a web page open the contact list, THULIR receives only the one entry the person picks.
 - A phone is recognised by a cookie. That shows which phone it is, not who is holding it, so the person who sent the invitation confirms each new member. Clearing the cookie loses access.
 
 ## Not built yet
 
-Calls inside THULIR, photos and video clips, story languages beyond Tamil and English narration, moving a member to a new phone, and ending a plant together.
+Calls inside THULIR, photo albums and video clips, letters longer than one page, story languages beyond Tamil and English narration, moving a member to a new phone, and ending a plant together.

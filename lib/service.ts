@@ -20,7 +20,7 @@ import { offsetOf } from './clock';
 import { gesturesFor } from './gestures';
 import { datesOf, prefsOf, upcoming } from './reminders';
 import { faceOf, sayNow, stepFor } from './moods';
-import { SAMPLE_STORY } from './samples';
+import { SAMPLE_LETTER, SAMPLE_STORY } from './samples';
 import { storiesFor } from './stories';
 import { readStreak } from './streak';
 import * as sarvam from './sarvam';
@@ -100,6 +100,13 @@ export function cleanText(value: unknown, what: string, max: number): string {
   if (!s) throw new UserError(`Enter ${what}.`);
   if (s.length > max) throw new UserError(`Keep ${what} under ${max} characters.`);
   return s;
+}
+/** The same, for a page where the lines matter. */
+export function cleanPage(value: unknown, what: string, max: number): string {
+  const s = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n') : value;
+  if (typeof s === 'string') cleanText(s, what, max);
+  else throw new UserError(`Enter ${what}.`);
+  return s.normalize('NFC').trim();
 }
 const oneOf = <T extends string>(value: unknown, options: readonly T[], what: string): T => {
   if (!options.includes(value as T)) throw new UserError(`Choose ${what}.`);
@@ -821,6 +828,15 @@ export async function createSampleFamily(db: Db, device: string, body: Record<st
     await q.query(
       `insert into story_versions (story_id, language, words, question, source_words, url) values ($1,'en-IN',$2,$3,$4,$5)`,
       [story, s.english.words, s.english.question, s.english.sourceWords, s.english.url]);
+    const letter = id();
+    const l = SAMPLE_LETTER;
+    await q.query(
+      `insert into stories (id, plant_id, member_id, kind, writer, title, words, language, url, created_at) values ($1,$2,$3,'letter',$4,$5,$6,'ta-IN',$7,$8)`,
+      [letter, plantId, who.Appa, l.writer, l.title, l.words, l.url, now - 26 * 3_600_000]);
+    for (const name of ['You', 'Paatti', 'Meena']) await q.query('insert into story_hearers values ($1,$2,null)', [letter, who[name]]);
+    await q.query(
+      `insert into story_versions (story_id, language, words, question, source_words) values ($1,'en-IN',$2,$3,$4)`,
+      [letter, l.english.words, l.english.question, l.english.sourceWords]);
     await q.query(`insert into gestures values ($1,$2,$3,$4,'coffee',$5,$6,null)`, [id(), plantId, who.Appa, who.You, 'One tumbler, extra strong, for your exam week.', now]);
     return { id: plantId };
   });

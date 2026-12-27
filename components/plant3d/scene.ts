@@ -554,7 +554,7 @@ export class PlantScene {
     for (const charm of keep) {
       let c = this.charms.get(charm.id);
       if (!c) {
-        c = { charm, ...this.maker.make(), size: first ? 1 : 0, swing: new Spring(26, 1.6), heart: new THREE.Vector3() };
+        c = { charm, ...this.maker.make(charm.kind), size: first ? 1 : 0, swing: new Spring(26, 1.6), heart: new THREE.Vector3() };
         if (!first) c.swing.v = 3;
         this.plant.add(c.group);
         this.charms.set(charm.id, c);

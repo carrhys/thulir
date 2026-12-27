@@ -61,11 +61,11 @@ describe('story fruit', () => {
     const stranger = (await s.newDevice(db)).id;
     for (const d of [f.meena, stranger]) {
       await expect(t.openStory(db, d, f.id, id)).rejects.toThrow();
-      await expect(t.storyAudio(db, d, f.id, id, false)).rejects.toThrow();
+      await expect(t.storyAudio(db, d, f.id, id, 'audio')).rejects.toThrow();
       await expect(t.translate(db, d, f.id, id)).rejects.toThrow();
       await expect(t.correct(db, d, f.id, id, { words: 'x' })).rejects.toThrow();
     }
-    expect((await t.storyAudio(db, f.kavi, f.id, id, false)).type).toBe('audio/webm');
+    expect((await t.storyAudio(db, f.kavi, f.id, id, 'audio')).type).toBe('audio/webm');
     await t.heardStory(db, f.kavi, f.id, id);
     expect((await s.viewPlant(db, f.kavi, f.id)).stories[0]!.isNew).toBe(false);
     await expect(t.removeStory(db, f.kavi, f.id, id)).rejects.toThrow(/Only the person/);
@@ -91,7 +91,7 @@ describe('story fruit', () => {
     expect(await t.translate(db, f.kavi, f.id, id)).toMatchObject({ language: 'English', words: ENGLISH, question: 'Did Thatha sing to it too?', byHand: false });
     expect((await t.read(db, f.kavi, f.id, id)).audio).toMatch(/reading$/);
     expect(asked).toHaveLength(4); // nothing was asked for twice
-    expect((await t.storyAudio(db, f.kavi, f.id, id, true)).type).toBe('audio/mpeg');
+    expect((await t.storyAudio(db, f.kavi, f.id, id, 'reading')).type).toBe('audio/mpeg');
     const fixed = await t.correct(db, f.kavi, f.id, id, { words: 'The jasmine has flowered. Thatha loved it.' });
     expect(fixed).toMatchObject({ byHand: true, audio: null, question: null });
     await t.editWords(db, f.paatti, f.id, id, { words: `${TAMIL} அவ்வளவுதான்.` });
@@ -115,7 +115,7 @@ describe('story fruit', () => {
     const d = (await s.newDevice(db)).id;
     const { id } = await s.createSampleFamily(db, d, {});
     const v = await s.viewPlant(db, d, id);
-    expect(v.stories).toHaveLength(1);
+    expect(v.stories.map((x) => x.kind)).toEqual(['voice', 'letter']);
     const story = await t.openStory(db, d, id, v.stories[0]!.id);
     expect(story).toMatchObject({ audio: SAMPLE_STORY.url, other: { audio: SAMPLE_STORY.english.url } });
     expect((await t.read(db, d, id, v.stories[0]!.id)).audio).toBe(SAMPLE_STORY.english.url);

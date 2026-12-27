@@ -15,6 +15,7 @@ import { PlantStage } from './PlantStage';
 import type { SceneInput, Splash, Touched } from './plant3d/scene';
 import { PlaceSheet } from './PlaceSheet';
 import { ReminderInvite, RemindersSheet } from './Reminders';
+import { LetterSheet } from './LetterSheet';
 import { CallSheet, FlowersSheet, ListenSheet, LogSheet, PeopleSheet, TalkSheet, VoiceNote, VoiceSheet } from './sheets';
 import { StorySheet, TellSheet } from './StorySheets';
 import { StreakSheet, earned } from './Streak';
@@ -22,7 +23,7 @@ import { Icon } from './ui';
 import { usePlantVoice } from './usePlantVoice';
 import { usePush } from './usePush';
 
-type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'give' | 'streak' | 'dates' | 'reminders' | 'place';
+type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'letter' | 'give' | 'streak' | 'dates' | 'reminders' | 'place';
 
 export function PlantScreen({ id }: { id: string }) {
   const { data: v, error, refresh } = useLive<PlantView>(`plants/${id}`);
@@ -236,9 +237,9 @@ export function PlantScreen({ id }: { id: string }) {
 
           {newStories.map((x) => (
             <div className="paper" key={x.id} data-testid="story">
-              <h2>{name(x.by)} told you a story</h2>
-              <p className="storied"><span lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</span><span className="soft">{x.seconds ? `${x.seconds} seconds, ` : ''}in {x.language}</span></p>
-              <button className="btn main" onClick={() => setStory(x.id)}><Icon name="sound" />Hear {name(x.by)}</button>
+              <h2>{name(x.by)} {x.kind === 'letter' ? 'shared an old letter' : 'told you a story'}</h2>
+              <p className="storied"><span lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</span><span className="soft">{x.seconds ? `${x.seconds} seconds, ` : ''}{x.kind === 'letter' && x.writer ? `${x.writer}’s handwriting, ` : ''}in {x.language}</span></p>
+              <button className="btn main" onClick={() => setStory(x.id)}><Icon name={x.kind === 'letter' ? 'letter' : 'sound'} />{x.kind === 'letter' ? 'Open the letter' : `Hear ${name(x.by)}`}</button>
             </div>
           ))}
 
@@ -341,6 +342,7 @@ export function PlantScreen({ id }: { id: string }) {
       {open === 'listen' && <ListenSheet v={v} refresh={refresh} onStory={setStory} onTell={() => setOpen('tell')} onClose={close} />}
       {open === 'talk' && <TalkSheet people={others} waiting={!!waiting} onClose={close} onPick={(x) => { if (x === 'voice') return sendVoice(null); setGiveTo(null); setOpen(x); }} />}
       {open === 'tell' && <TellSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
+      {open === 'letter' && <LetterSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
       {open === 'give' && <GiveSheet v={v} people={others} to={giveTo} onClose={close} refresh={refresh} onSent={(m, to) => { setToast(m); if (to) sendVoice(to); else close(); }} />}
       {open === 'voice' && <VoiceSheet v={v} people={others} to={voiceTo} onClose={close} refresh={refresh} onInvite={() => setOpen('people')}
         onSent={(r, who) => { close(); setToast(r.result === 'grew' ? `Sent to ${who}. One new leaf.` : `Sent to ${who}.`); }} />}
@@ -366,10 +368,12 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
   const who = (id: string) => (id === v.me.id ? 'you' : (v.people.find((p) => p.id === id)?.name ?? 'someone who was here'));
   const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const open = v.flowers.filter((f) => f.open).length;
+  const told = v.stories.filter((x) => x.kind !== 'letter');
   const title =
     `${v.name}, ${v.plant.stage}. ${v.people.reduce((s, p) => s + p.leaves, 0)} leaves, ` +
     `${open} ${open === 1 ? 'flower' : 'flowers'}${v.plant.flowersShown ? '' : ', closed for now'}, ${v.flowers.length - open} in bud.` +
-    (v.stories.length ? ` ${v.stories.length} ${v.stories.length === 1 ? 'story' : 'stories'} hanging as fruit.` : '');
+    (told.length ? ` ${told.length} ${told.length === 1 ? 'story' : 'stories'} hanging as fruit.` : '') +
+    (v.stories.length > told.length ? ` ${v.stories.length - told.length} old ${v.stories.length - told.length === 1 ? 'letter' : 'letters'} tied to a branch.` : '');
   const describe = (t: Touched) => {
     if (t.kind === 'flower') {
       const f = v.flowers.find((x) => x.id === t.id);
@@ -396,7 +400,7 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
       heading={heading}
       place={v.me.place}
       rewards={earned(v.streak.best)}
-      charms={v.stories.map((x) => ({ id: x.id, memberId: x.by }))}
+      charms={v.stories.map((x) => ({ id: x.id, memberId: x.by, kind: x.kind }))}
       gifts={v.gestures.map((x) => ({ id: x.id, kind: x.kind }))}
       stage={v.plant.stage}
       mood={v.plant.mood}

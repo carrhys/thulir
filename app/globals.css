@@ -352,6 +352,10 @@ h3 .badge::after { content: ')'; }
 .own .btn.line:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .own .soft { color: inherit; }
 .sheet > .own + section { border-top: 0; padding-top: 4px; }
+.page { display: block; }
+.page img { display: block; width: 100%; max-height: 46dvh; object-fit: contain; object-position: left; }
+.read { white-space: pre-line; }
+.btn:has(> input[type='file']:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
 .narrated { --who: var(--ink); --on-who: #fff; --dots: var(--ink); }
 .sheet > .narrated h3 { color: var(--ink); }
 .paper-in { display: grid; gap: 12px; }
