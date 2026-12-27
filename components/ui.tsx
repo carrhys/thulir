@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { COLOURS } from '@/lib/colours';
 import { FlowerArt, paintedHouse } from './PlantArt';
+import { useWords } from './language';
 import { sheetOpened } from './sheet-history';
 
 export function Icon({ name, size = 24 }: { name: 'close' | 'people' | 'back' | 'mic' | 'stop' | 'sound' | 'call' | 'clock'; size?: number }) {
@@ -116,15 +117,16 @@ export function FlowerIcon({ colours, special = false, open = true }: { colours:
 }
 
 export function ColourPicker({ value, onChange, taken = [] }: { value: string; onChange: (id: string) => void; taken?: string[] }) {
+  const { t } = useWords();
   return (
     <fieldset>
-      <legend>Your flower</legend>
+      <legend>{t('Your flower')}</legend>
       <div className="swatches">
         {COLOURS.filter((c) => !taken.includes(c.id)).map((c) => (
           <label key={c.id} className="swatch">
             <input type="radio" name="colour" checked={value === c.id} onChange={() => onChange(c.id)} />
             <FlowerIcon colours={[c.hex]} />
-            {c.name}
+            {t(c.name)}
           </label>
         ))}
       </div>

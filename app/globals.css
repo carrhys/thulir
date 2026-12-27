@@ -1,4 +1,5 @@
 @import '@fontsource-variable/anek-tamil/standard.css';
+@import '@fontsource-variable/anek-devanagari/standard.css';
 
 :root {
   --wall: #8fd6c4;
@@ -29,7 +30,7 @@
 * { box-sizing: border-box; margin: 0; }
 html { background: var(--floor-deep); -webkit-text-size-adjust: 100%; }
 body {
-  font-family: 'Anek Tamil Variable', 'Anek Tamil', 'Noto Sans Tamil', 'Noto Sans Devanagari', system-ui, sans-serif;
+  font-family: 'Anek Tamil Variable', 'Anek Devanagari Variable', 'Noto Sans Tamil', 'Noto Sans Devanagari', system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.5;
   color: var(--chalk);
@@ -293,3 +294,11 @@ progress::-moz-progress-bar { background: var(--leaf); }
 .plant-page[data-stage='fresh'][data-place='desk'][data-light='evening'] { --wall: #e6b08c; --wall-ink: #47200c; }
 .plant-page[data-stage='fresh'][data-place='desk'][data-light='night'] { --wall: #3b456b; --wall-ink: #f3f1ff; }
 .plant-page[data-stage='fresh'][data-place='sill'][data-light='night'] h1 { text-shadow: 0 0 10px #1c2650, 0 1px 3px #1c2650, 0 0 2px #1c2650; }
+
+/* ---- Languages ---- */
+.languages { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 14px 18px 0; }
+.languages button { min-height: 44px; min-width: 72px; padding: 6px 12px; border: 2px solid transparent; border-radius: 12px; background: none; color: inherit; cursor: pointer; font-weight: 650; }
+.languages button[aria-pressed='true'] { background: var(--paper); color: var(--ink); border-color: currentColor; }
+.wall-head.invited { padding-top: 6px; }
+.invited h1 { font-size: clamp(1.6rem, 7vw, 2.3rem); }
+.invited h1:is(:lang(ta), :lang(hi)) { font-size: clamp(1.4rem, 6vw, 2rem); line-height: 1.3; }

@@ -45,6 +45,10 @@ It runs on Vercel, in the same US East region as its Neon Postgres database (`ve
 
 The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and floor are all made in code (`components/plant3d`), so the app downloads no models or pictures. Brush the leaves, tap a flower to see who talked and when, tap a thread to see whose branch it is, pat the pot, or drag to turn it. It moves less when the phone asks for reduced motion, lowers its detail when a phone struggles, and falls back to a drawn plant where 3D is not available.
 
+## Languages on screen
+
+People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing.
+
 ## How Sarvam is used
 
 ### Story Fruits
