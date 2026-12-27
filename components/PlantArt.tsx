@@ -1,3 +1,4 @@
+import { TEAR, UPSET, type Mood } from './faces';
 import { shapePlant, GROUND, POT_TOP, type Bloom, type Branch } from './plant-shape';
 
 export interface Look {
@@ -23,8 +24,6 @@ export const paintedHouse: Look = {
   stripe: '#b5382a',
   face: '#4a1510',
 };
-
-export type Mood = 'cheerful' | 'hopeful' | 'sleepy';
 
 const LEAF = 'M0 0C6 -11 20 -13 35 0C20 13 6 11 0 0Z';
 const PETAL = 'M0 0C-10 -7 -9 -21 0 -25C9 -21 10 -7 0 0Z';
@@ -137,6 +136,15 @@ function Face({ mood, colour }: { mood: Mood; colour: string }) {
     return (
       <g {...s}>
         <path d={`M176 ${y}q6 6 12 0M212 ${y}q6 6 12 0M196 ${y + 15}h8`} />
+      </g>
+    );
+  const upset = UPSET[mood];
+  if (upset)
+    return (
+      <g transform={`translate(${200 - 256 * 0.19} ${y - 98 * 0.19}) scale(0.19)`} strokeLinecap="round">
+        {[148, 364].map((x) => <ellipse key={x} cx={x} cy="98" rx={upset.eye[0] * 1.1} ry={upset.eye[1] * 1.1} fill={colour} />)}
+        {[...upset.brows, upset.mouth].map((d) => <path key={d} d={d} fill="none" stroke={colour} strokeWidth="16" />)}
+        {upset.tears.map((d) => <path key={d} d={d} fill={TEAR} />)}
       </g>
     );
   const up = mood === 'hopeful' ? -2.5 : 0;

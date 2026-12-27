@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TEAR, UPSET, type Mood } from '../faces';
 
 /** Every surface is drawn here in code, so the app downloads no image files. */
 
@@ -239,7 +240,7 @@ export function potPaint() {
   });
 }
 
-export type Mood = 'cheerful' | 'hopeful' | 'sleepy';
+export type { Mood };
 export interface FaceState {
   mood: Mood;
   /** 0 open, 1 shut. */
@@ -266,6 +267,8 @@ export function face() {
     c.lineCap = 'round';
     c.lineWidth = 13;
     const dx = s.lookX * 9, dy = s.lookY * 7 - (s.mood === 'hopeful' ? 6 : 0);
+    const upset = UPSET[s.mood];
+    const [wide, high] = upset?.eye ?? [18, 20];
     for (const x of [148, 364]) {
       c.beginPath();
       if (shut > 0.6) {
@@ -273,7 +276,7 @@ export function face() {
         c.quadraticCurveTo(x, 122, x + 30, 96);
         c.stroke();
       } else {
-        c.ellipse(x + dx, 98 + dy, 18, 20 * (1 - shut), 0, 0, 7);
+        c.ellipse(x + dx, 98 + dy, wide, high * (1 - shut), 0, 0, 7);
         c.fill();
         c.fillStyle = '#f6f0e3';
         c.beginPath();
@@ -283,7 +286,9 @@ export function face() {
       }
     }
     c.beginPath();
-    if (s.mood === 'cheerful') {
+    if (upset) {
+      for (const d of [...upset.brows, upset.mouth]) c.stroke(new Path2D(d));
+    } else if (s.mood === 'cheerful') {
       c.moveTo(206, 146);
       c.quadraticCurveTo(256, 204, 306, 146);
     } else if (s.mood === 'hopeful') {
@@ -294,12 +299,14 @@ export function face() {
       c.quadraticCurveTo(256, 169, 272, 164);
     }
     c.stroke();
-    c.fillStyle = 'rgba(214,92,70,.28)';
+    c.fillStyle = upset?.cheeks ?? 'rgba(214,92,70,.28)';
     for (const x of [92, 420]) {
       c.beginPath();
       c.ellipse(x, 148, 32, 19, 0, 0, 7);
       c.fill();
     }
+    c.fillStyle = TEAR;
+    for (const d of upset?.tears ?? []) c.fill(new Path2D(d));
     t.needsUpdate = true;
   };
   return { texture: t, draw };

@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { getDb } from '@/lib/db';
 import { UserError } from '@/lib/errors';
+import * as push from '@/lib/push';
 import * as s from '@/lib/service';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,7 @@ export const GET = (req: Request, ctx: Ctx) =>
     if (a === 'invites' && b && !c) return json(await s.viewInvite(db, device, b));
     if (a === 'invites' && b && c === 'voice') return sound(req, await s.inviteVoice(db, b));
     if (a === 'voices' && b && !c) return sound(req, await s.playVoice(db, device, b));
+    if (a === 'push' && !b) return json(await push.pushKey(db));
     throw new UserError('Not found.', 404);
   });
 
@@ -95,6 +97,8 @@ export const POST = (req: Request, ctx: Ctx) =>
       if (c === 'demo' && d === 'time') return json(await s.moveTime(db, device, b, body));
       if (c === 'demo' && d === 'talk') return json(await s.sampleTalk(db, device, b));
     }
+    if (a === 'push' && b === 'on') return json(await push.subscribe(db, device, body));
+    if (a === 'push' && b === 'off') return json(await push.unsubscribe(db, device, body));
     if (a === 'invites' && b && c === 'accept') return json(await s.acceptInvite(db, device, b, body));
     if (a === 'notes' && b) {
       if (c === 'answer') return json(await s.answerFollowUp(db, device, b, body));

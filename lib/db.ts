@@ -64,6 +64,23 @@ create table if not exists voices (
   created_at double precision not null, expires_at double precision not null, heard_at double precision);
 create index if not exists voices_plant on voices(plant_id);
 create index if not exists voices_expiry on voices(expires_at);
+create table if not exists settings (key text primary key, value text not null);
+create table if not exists push_subs (
+  id text primary key, device_id text not null references devices(id) on delete cascade,
+  endpoint text unique not null, p256dh text not null, auth text not null,
+  time_zone text not null, created_at double precision not null);
+create index if not exists push_subs_device on push_subs(device_id);
+create table if not exists pushes (
+  device_id text not null references devices(id) on delete cascade, key text not null,
+  day text not null, nudge boolean not null, at double precision not null, primary key (device_id, key));
+create table if not exists prefs (
+  member_id text primary key references members(id) on delete cascade, drama boolean not null default true);
+create table if not exists dates (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  kind text not null, who text not null, member_id text references members(id) on delete cascade,
+  month integer not null, day integer not null, year integer,
+  created_by text not null references members(id) on delete cascade, created_at double precision not null);
+create index if not exists dates_plant on dates(plant_id);
 create table if not exists usage (
   bucket text not null, day text not null, count integer not null, primary key (bucket, day));
 `;

@@ -9,7 +9,8 @@ export const BUD_OPENS_AFTER = 2 * DAY;
 
 export type Kind = 'attempt' | 'voice' | 'conversation' | 'meeting';
 export type Stage = 'fresh' | 'asleep' | 'faded' | 'dry';
-export type Mood = 'cheerful' | 'hopeful' | 'sleepy';
+/** The plant itself is cheerful, hopeful or sleepy. The upset faces are played for the reader: see moods.ts. */
+export type Mood = 'cheerful' | 'hopeful' | 'sleepy' | 'sad' | 'angry' | 'dramatic';
 export type Rhythm = 'weekly' | 'fortnightly' | 'monthly';
 
 export const LEAVES: Record<Kind, number> = { attempt: 0, voice: 1, conversation: 3, meeting: 3 };
