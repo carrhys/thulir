@@ -11,6 +11,19 @@ type Ctx = { params: Promise<{ path: string[] }> };
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 
+/** iPhones ask for audio in pieces, and will not play a reply that ignores that. */
+function sound(req: Request, v: { bytes: Uint8Array; type: string }): Response {
+  const bytes = new Uint8Array(v.bytes);
+  const headers = { 'content-type': v.type, 'cache-control': 'private, no-store', 'accept-ranges': 'bytes' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '');
+  if (!m || (!m[1] && !m[2])) return new Response(bytes, { headers });
+  const size = bytes.length;
+  const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (from > to) return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } });
+  return new Response(bytes.slice(from, to + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${size}` } });
+}
+
 async function guarded(run: () => Promise<Response>): Promise<Response> {
   try {
     return await run();
@@ -21,7 +34,7 @@ async function guarded(run: () => Promise<Response>): Promise<Response> {
   }
 }
 
-export const GET = (_req: Request, ctx: Ctx) =>
+export const GET = (req: Request, ctx: Ctx) =>
   guarded(async () => {
     const [a, b, c] = (await ctx.params).path;
     const db = await getDb();
@@ -29,10 +42,8 @@ export const GET = (_req: Request, ctx: Ctx) =>
     if (a === 'plants' && !b) return json(await s.listPlants(db, device));
     if (a === 'plants' && b && !c) return json(await s.viewPlant(db, device, b));
     if (a === 'invites' && b && !c) return json(await s.viewInvite(db, device, b));
-    if (a === 'invites' && b && c === 'voice') {
-      const v = await s.inviteVoice(db, b);
-      return new Response(new Uint8Array(v.bytes), { headers: { 'content-type': v.type, 'cache-control': 'private, no-store' } });
-    }
+    if (a === 'invites' && b && c === 'voice') return sound(req, await s.inviteVoice(db, b));
+    if (a === 'voices' && b && !c) return sound(req, await s.playVoice(db, device, b));
     throw new UserError('Not found.', 404);
   });
 
@@ -64,16 +75,15 @@ export const POST = (req: Request, ctx: Ctx) =>
     const isForm = (req.headers.get('content-type') ?? '').startsWith('multipart/form-data');
     const form = isForm ? await req.formData() : null;
     const audio = form?.get('audio');
+    const voice = audio instanceof Blob ? { bytes: new Uint8Array(await audio.arrayBuffer()), type: audio.type } : null;
     const body = isForm ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
 
     if (a === 'plants' && !b) return json(await s.createPlant(db, device, body), 201);
     if (a === 'sample-family') return json(await s.createSampleFamily(db, device, body), 201);
     if (a === 'plants' && b) {
       if (c === 'people' && !d) return json(await s.addPerson(db, device, b, body), 201);
-      if (c === 'people' && d && e === 'invite') {
-        const voice = audio instanceof Blob ? { bytes: new Uint8Array(await audio.arrayBuffer()), type: audio.type } : null;
-        return json(await s.createInvite(db, device, b, d, voice), 201);
-      }
+      if (c === 'people' && d && e === 'invite') return json(await s.createInvite(db, device, b, d, voice), 201);
+      if (c === 'people' && d && e === 'voice' && voice) return json(await s.sendVoice(db, device, b, d, voice), 201);
       if (c === 'people' && d && e === 'answer') return json(await s.answerRequest(db, device, b, d, body.yes === true));
       if (c === 'contact') return json(await s.logContact(db, device, b, body), 201);
       if (c === 'events' && d && e === 'confirm') return json(await s.confirmEvent(db, device, b, d));
@@ -91,6 +101,10 @@ export const POST = (req: Request, ctx: Ctx) =>
       if (c === 'speak') return json(await s.speakNote(db, device, b));
       if (c === 'delete') return json(await s.deleteNote(db, device, b));
       if (!c) return json(await s.updateNote(db, device, b, body));
+    }
+    if (a === 'voices' && b) {
+      if (c === 'heard') return json(await s.heardVoice(db, device, b));
+      if (c === 'delete') return json(await s.deleteVoice(db, device, b));
     }
     throw new UserError('Not found.', 404);
   });

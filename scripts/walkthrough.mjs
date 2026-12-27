@@ -67,9 +67,31 @@ await snap(kavi, 'is-this-appa');
 await tap(kavi, 'Yes, let them in');
 await words(appa, 'Freshly planted');
 
-await tap(kavi, 'Call Appa');
-await kavi.getByLabel("Appa's number").fill('98765 43210');
-assert.equal(await kavi.getByRole('link', { name: 'Open WhatsApp' }).getAttribute('href'), 'https://wa.me/919876543210');
+// Chrome on a computer has no contact list, so stand in for the one on a phone.
+await kavi.evaluate(() => Object.defineProperty(navigator, 'contacts', { configurable: true, value: {
+  select: async () => [{ tel: ['098765 43210', '+91 98765 43210', '+65 9123 4567'], email: ['appa@example.com'] }],
+} }));
+await tap(kavi, 'Call or message Appa');
+await tap(kavi, 'Choose from phone contacts');
+await kavi.getByRole('group', { name: 'Which number?' }).waitFor();
+assert.equal(await kavi.getByRole('radio').count(), 2); // the same number written twice is offered once
+await snap(kavi, 'choose-contact');
+await kavi.getByText('Other ways, such as').click();
+await kavi.getByLabel('Telegram username').fill('not a name');
+await tap(kavi, 'Save');
+await kavi.getByText('Use the name after t.me/').waitFor();
+await snap(kavi, 'other-ways');
+await kavi.getByLabel('Telegram username').fill('@appa_home');
+await kavi.getByLabel('WhatsApp username').fill('appa.home');
+await kavi.getByLabel('Another link').fill('instagram.com/appa');
+await tap(kavi, 'Save');
+const to = (name) => kavi.getByRole('link', { name, exact: true }).getAttribute('href');
+assert.equal(await to('Open WhatsApp'), 'https://wa.me/919876543210');
+assert.equal(await to('Phone'), 'tel:+919876543210');
+assert.equal(await to('Text message'), 'sms:+919876543210');
+assert.equal(await to('Telegram'), 'https://t.me/appa_home');
+assert.equal(await to('Email'), 'mailto:appa@example.com');
+assert.equal(await to('instagram.com'), 'https://instagram.com/appa');
 await snap(kavi, 'call');
 const [popup] = await Promise.all([kavi.waitForEvent('popup'), kavi.getByRole('link', { name: 'Open WhatsApp' }).click()]);
 await popup.close();
@@ -88,7 +110,28 @@ await kavi.getByTestId('check').waitFor();
 await snap(kavi, 'two-colour-flower');
 await tap(kavi, 'Yes');
 await kavi.getByRole('heading', { name: 'Would you have called today anyway?' }).waitFor();
+await kavi.waitForTimeout(3500); // the second question outlasts a refresh
 await tap(kavi, 'No');
+
+await tap(kavi, 'Send a voice note');
+await tap(kavi, 'Record a voice note');
+await kavi.waitForTimeout(2500);
+await tap(kavi, 'Stop recording');
+await snap(kavi, 'voice-ready');
+await tap(kavi, 'Send to Appa');
+await appa.getByTestId('voice').waitFor();
+await appa.evaluate(() => scrollTo(0, 0));
+await snap(appa, 'voice-arrived');
+const player = appa.getByTestId('voice').locator('audio');
+await player.evaluate(async (a) => { await a.play(); });
+await appa.waitForFunction(() => document.querySelector('[data-testid=voice] audio').currentTime > 0.5);
+await appa.waitForTimeout(4000); // the plant refreshes; the note being played stays put
+assert.equal(await player.count(), 1);
+await player.scrollIntoViewIfNeeded();
+await snap(appa, 'voice-played');
+await appa.reload();
+await words(appa, 'Happy');
+assert.equal(await player.count(), 0);
 
 await tap(kavi, 'Leave yourself a note');
 await tap(kavi, 'Record a note');

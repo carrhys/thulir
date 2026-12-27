@@ -110,7 +110,8 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (dropped.current) return s.getTracks().forEach((t) => t.stop());
       stream.current = s;
-      const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t));
+      // AAC first: every phone can play it, and the listener may have a different one.
+      const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t));
       const r = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 });
       const parts: Blob[] = [];
       r.ondataavailable = (e) => parts.push(e.data);

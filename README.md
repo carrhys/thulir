@@ -44,6 +44,21 @@ After a conversation, a person can record a note of about 20 seconds.
 
 If a note is too thin, the app asks one follow-up. If that does not help, it offers a question labelled as general. The calls are in [`lib/sarvam.ts`](lib/sarvam.ts).
 
+## Reaching someone
+
+THULIR does not place calls or send messages to outside apps itself. It opens the app the person already uses, then asks whether they talked.
+
+| Saved | Opens |
+|---|---|
+| Phone number | WhatsApp, the dialler or a text message |
+| Telegram username | Their Telegram chat |
+| Email, or any https link | The mail app, or that page |
+| WhatsApp username | Copied, to paste into WhatsApp's search. WhatsApp has not published a link that opens a chat by username, and usernames are not open in every country |
+
+Choosing from phone contacts works in Chrome and Samsung Internet on Android. iPhones do not offer it to web pages, so there the number is typed.
+
+A voice note of up to a minute can be sent inside THULIR to anyone who has joined the plant.
+
 ## The plant's rules
 
 All in [`lib/plant.ts`](lib/plant.ts), as functions with no database or clock.
@@ -69,10 +84,11 @@ Choices made where the brief left a rule open:
 
 ## Privacy
 
-- Audio notes are held in memory for one request and are not saved by THULIR. An invitation's voice message is saved until it is accepted.
+- Audio for a note to yourself is held in memory for one request and is not saved by THULIR. An invitation's voice message is saved until it is accepted.
 - What Sarvam keeps is set separately in the Sarvam workspace, under data retention and model training. Check both, then set `SARVAM_PRIVACY_CHECKED=true`. Until then the app asks for test notes only.
 - Notes are private to the phone that made them and shared one at a time.
-- Phone numbers stay in the browser that typed them.
+- Voice notes between members are stored so the other person can play them. Only the two of them can. They are deleted after 30 days, when either person deletes them, or when either leaves. They are not sent to Sarvam. The sender is not told whether a note was played.
+- Phone numbers, usernames, emails and links stay in the browser that saved them. On phones that let a web page open the contact list, THULIR receives only the one entry the person picks.
 - A phone is recognised by a cookie. That shows which phone it is, not who is holding it, so the person who sent the invitation confirms each new member. Clearing the cookie loses access.
 
 ## Not built yet

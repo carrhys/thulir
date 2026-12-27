@@ -192,3 +192,65 @@ describe('sample family', () => {
     expect(v.flowers.at(-1)!.colours).not.toContain(v.me.id);
   });
 });
+
+describe('voice notes', () => {
+  const voice = (n = 100) => ({ bytes: new Uint8Array(n).fill(7), type: 'audio/webm;codecs=opus' });
+  it('reaches only the person it is for, and earns one leaf a day', async () => {
+    const p = await pair();
+    await p.join();
+    expect(await s.sendVoice(db, p.mine, p.id, p.appa, voice())).toMatchObject({ result: 'grew', leaves: 1 });
+    expect((await s.sendVoice(db, p.mine, p.id, p.appa, voice())).result).toBe('already');
+    const [got] = (await s.viewPlant(db, p.theirs, p.id)).voices;
+    expect(got).toMatchObject({ from: p.me, to: p.appa, isNew: true });
+    expect((await s.playVoice(db, p.theirs, got!.id)).bytes.length).toBe(100);
+    await expect(s.playVoice(db, await device(), got!.id)).rejects.toThrow(/no longer available/);
+    await expect(s.playVoice(db, null, got!.id)).rejects.toThrow();
+    await s.heardVoice(db, p.mine, got!.id); // The sender playing it back is not the listener hearing it.
+    expect((await s.viewPlant(db, p.theirs, p.id)).voices[0]!.isNew).toBe(true);
+    await s.heardVoice(db, p.theirs, got!.id);
+    expect((await s.viewPlant(db, p.theirs, p.id)).voices[0]!.isNew).toBe(false);
+  });
+  it('is hidden from others in the same family', async () => {
+    const [a, b, c] = [await device(), await device(), await device()];
+    const { id } = await s.createPlant(db, a, { name: 'All', myName: 'A', theirName: 'B', circle: 'family', rhythm: 'weekly' });
+    const { memberId } = await s.addPerson(db, a, id, { name: 'C' });
+    const bId = (await s.viewPlant(db, a, id)).people.find((x) => x.name === 'B')!.id;
+    for (const [m, d] of [[bId, b], [memberId, c]] as const) {
+      await s.acceptInvite(db, d, (await s.createInvite(db, a, id, m, null)).path.slice(3), { name: m === bId ? 'B' : 'C' });
+      await s.answerRequest(db, a, id, m, true);
+    }
+    await s.sendVoice(db, a, id, bId, voice());
+    const sent = (await s.viewPlant(db, a, id)).voices[0]!;
+    expect((await s.viewPlant(db, c, id)).voices).toEqual([]);
+    await expect(s.playVoice(db, c, sent.id)).rejects.toThrow();
+    await expect(s.deleteVoice(db, c, sent.id)).rejects.toThrow();
+  });
+  it('waits for the person to join, and refuses what is not a short recording', async () => {
+    const p = await pair();
+    await expect(s.sendVoice(db, p.mine, p.id, p.appa, voice())).rejects.toThrow(/not joined/);
+    await p.join();
+    await expect(s.sendVoice(db, p.mine, p.id, p.me, voice())).rejects.toThrow(/who the voice note is for/);
+    await expect(s.sendVoice(db, p.mine, p.id, p.appa, voice(1_500_001))).rejects.toThrow(/too long/);
+    await expect(s.sendVoice(db, p.mine, p.id, p.appa, { ...voice(), type: 'text/html' })).rejects.toThrow(/could not be read/);
+  });
+  it('goes after 30 days, on delete, and when someone leaves', async () => {
+    const p = await pair();
+    await p.join();
+    await s.sendVoice(db, p.mine, p.id, p.appa, voice());
+    const { id } = (await s.viewPlant(db, p.mine, p.id)).voices[0]!;
+    vi.useFakeTimers({ now: Date.now() + 30 * 86_400_000 + 1000, toFake: ['Date'] });
+    await expect(s.playVoice(db, p.theirs, id)).rejects.toThrow();
+    vi.useRealTimers();
+    await s.deleteVoice(db, p.theirs, id);
+    await expect(s.playVoice(db, p.mine, id)).rejects.toThrow();
+    await s.sendVoice(db, p.mine, p.id, p.appa, voice());
+    await s.leave(db, p.mine, p.id);
+    expect((await s.viewPlant(db, p.theirs, p.id)).voices).toEqual([]);
+  });
+  it('has a daily limit', async () => {
+    const p = await pair();
+    await p.join();
+    for (let i = 0; i < 10; i++) await s.sendVoice(db, p.mine, p.id, p.appa, voice());
+    await expect(s.sendVoice(db, p.mine, p.id, p.appa, voice())).rejects.toThrow(/enough voice notes/);
+  });
+});

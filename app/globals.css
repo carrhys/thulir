@@ -111,7 +111,7 @@ a { color: inherit; }
 
 .field { display: grid; gap: 6px; }
 .field > span, legend { font-weight: 600; }
-input[type='text'], input[type='tel'], textarea {
+input[type='text'], input[type='tel'], input[type='email'], input[type='url'], textarea {
   width: 100%; background: #fff; color: var(--ink); border: 2px solid var(--field); border-radius: 10px; padding: 12px 14px; min-height: 52px;
 }
 textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
@@ -139,6 +139,15 @@ dialog::backdrop { background: rgb(50 12 6 / .55); }
 .sheet { display: grid; gap: 16px; }
 .sheet-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .sheet-head .round { background: #f4e2d3; }
+
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ways > .btn { overflow-wrap: anywhere; }
+.ways > .btn.main, .ways > button { grid-column: 1 / -1; }
+summary { cursor: pointer; font-weight: 600; padding: 10px 0; min-height: 44px; }
+details[open] > summary { margin-bottom: 8px; }
+.voice { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.voice audio { width: 100%; }
+.paper > .voice { border: 0; padding: 0; }
 
 .person { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .person > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -7,7 +7,7 @@ import type { PlantView } from '@/lib/service';
 import { api, skipped, useAction, useLive } from './client';
 import { PlantStage } from './PlantStage';
 import type { Splash, Touched } from './plant3d/scene';
-import { CallSheet, FlowersSheet, LogSheet, PeopleSheet } from './sheets';
+import { CallSheet, FlowersSheet, LogSheet, PeopleSheet, VoiceNote, VoiceSheet } from './sheets';
 import { NoteSheet, readAloud } from './NoteSheet';
 import { Icon } from './ui';
 
@@ -26,13 +26,16 @@ function plantWords(v: PlantView): string {
 }
 const other = (v: PlantView) => v.people.find((p) => p.id !== v.me.id && p.status !== 'left');
 
-type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note';
+type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice';
 
 export function PlantScreen({ id }: { id: string }) {
   const { data: v, error, refresh } = useLive<PlantView>(`plants/${id}`);
   const [open, setOpen] = useState<Open>(null);
   const [toast, setToast] = useState('');
   const [called, setCalled] = useState<string | null>(null);
+  const [voiceTo, setVoiceTo] = useState<string | null>(null);
+  // A voice note stays in view while it plays, though it stops being new.
+  const [playing, setPlaying] = useState<string[]>([]);
   const [, redraw] = useState(0);
   const act = useAction();
   const [splash, setSplash] = useState<{ kind: Splash; n: number } | null>(null);
@@ -108,6 +111,8 @@ export function PlantScreen({ id }: { id: string }) {
       if (done || r.message) setToast(done || r.message!);
     });
 
+  const sendVoice = (to: string | null) => { setVoiceTo(to); setOpen('voice'); };
+  const newVoices = v.voices.filter((x) => x.isNew || playing.includes(x.id));
   const request = v.requests[0];
   const confirm = v.toConfirm.find((e) => !skipped.has(e.id));
   const check = v.unchecked.find((e) => !skipped.has(`check:${e.id}`));
@@ -145,6 +150,14 @@ export function PlantScreen({ id }: { id: string }) {
             </div>
           )}
 
+          {newVoices.map((x) => (
+            <div className="paper" key={x.id} data-testid="voice">
+              <h2>{name(x.from)} sent you a voice note</h2>
+              <VoiceNote v={v} note={x} refresh={refresh} onPlay={() => setPlaying((p) => (p.includes(x.id) ? p : [...p, x.id]))} />
+              <button className="btn line small" onClick={() => sendVoice(x.from)}>Reply with your voice</button>
+            </div>
+          ))}
+
           {called && (
             <div className="paper" data-testid="called">
               <h2>Did you get through to {name(called)}?</h2>
@@ -152,7 +165,7 @@ export function PlantScreen({ id }: { id: string }) {
                 <button className="btn main" disabled={act.busy} onClick={() => log('conversation', called)}>We talked</button>
                 <button className="btn line" disabled={act.busy} onClick={() => log('attempt', called)}>No answer</button>
               </div>
-              <button className="link" onClick={() => setCalled(null)}>I didn't call</button>
+              <button className="link" onClick={() => setCalled(null)}>Not yet</button>
             </div>
           )}
 
@@ -194,7 +207,8 @@ export function PlantScreen({ id }: { id: string }) {
 
           {act.error && <p className="error" role="alert">{act.error}</p>}
 
-          <button className="btn main" onClick={() => setOpen('call')} disabled={!others.length}>{only ? `Call ${only.name}` : 'Call someone'}</button>
+          <button className="btn main" onClick={() => setOpen('call')} disabled={!others.length}>{only ? `Call or message ${only.name}` : 'Call or message someone'}</button>
+          <button className="btn line" onClick={() => sendVoice(null)} disabled={!others.length}>Send a voice note</button>
           <button className="btn line" onClick={() => setOpen('log')} disabled={!others.length}>We were in touch</button>
           <button className="btn line" onClick={() => setOpen('note')} disabled={!others.length}>{waiting ? 'Finish your note' : 'Leave yourself a note'}</button>
           {invitee && !request && (
@@ -228,7 +242,9 @@ export function PlantScreen({ id }: { id: string }) {
         </div>
       </section>
 
-      {open === 'call' && <CallSheet people={others} onClose={close} onCalled={(mid) => { setCalled(mid); close(); }} />}
+      {open === 'call' && <CallSheet people={others} onClose={close} onCalled={(mid) => { setCalled(mid); close(); }} onVoice={sendVoice} />}
+      {open === 'voice' && <VoiceSheet v={v} people={others} to={voiceTo} onClose={close} refresh={refresh} onInvite={() => setOpen('people')}
+        onSent={(r, who) => { close(); setToast(r.result === 'grew' ? `Sent to ${who}. One new leaf.` : `Sent to ${who}.`); }} />}
       {open === 'log' && <LogSheet people={others} busy={act.busy} error={act.error} onClose={close} onLog={log} />}
       {open === 'people' && <PeopleSheet v={v} onClose={close} refresh={refresh} />}
       {open === 'flowers' && <FlowersSheet v={v} onClose={close} />}

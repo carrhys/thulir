@@ -56,6 +56,14 @@ create table if not exists notes (
   question text, source_words text, kind text, status text not null,
   shared boolean not null default false, sample boolean not null default false,
   created_at double precision not null);
+create table if not exists voices (
+  id text primary key, plant_id text not null references plants(id) on delete cascade,
+  from_member text not null references members(id) on delete cascade,
+  to_member text not null references members(id) on delete cascade,
+  audio bytea not null, audio_type text not null,
+  created_at double precision not null, expires_at double precision not null, heard_at double precision);
+create index if not exists voices_plant on voices(plant_id);
+create index if not exists voices_expiry on voices(expires_at);
 create table if not exists usage (
   bucket text not null, day text not null, count integer not null, primary key (bucket, day));
 `;

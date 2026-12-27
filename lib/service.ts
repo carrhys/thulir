@@ -20,6 +20,10 @@ import * as sarvam from './sarvam';
 const INVITE_DAYS = 7;
 const MAX_FAMILY = 8;
 const MAX_AUDIO = 1_500_000;
+const VOICE_DAYS = 30;
+const VOICES_PER_DEVICE = 10;
+/** Keeps recordings well inside the free database's space. */
+const VOICE_SPACE = 250_000_000;
 const AI_CALLS_PER_DEVICE = 60;
 const AI_CALLS_TOTAL = 1500;
 
@@ -375,17 +379,20 @@ export async function answerCheck(db: Db, device: string, plantId: string, event
 
 /* ---------- Notes ---------- */
 
+/** Counts one use against a daily limit. */
+async function spend(db: Queryable, bucket: string, limit: number, full: string) {
+  const row = await one<{ count: number }>(
+    db,
+    `insert into usage values ($1,$2,1) on conflict (bucket, day) do update set count = usage.count + 1 returning count`,
+    [bucket, localDay(Date.now(), 'UTC')],
+  );
+  if (row!.count > limit) throw new UserError(full, 429);
+}
+
 async function spendAiCall(db: Queryable, device: string) {
   if (!sarvam.sarvamIsLive()) return;
-  const day = localDay(Date.now(), 'UTC');
-  for (const [bucket, limit] of [[device, AI_CALLS_PER_DEVICE], ['all', AI_CALLS_TOTAL]] as const) {
-    const row = await one<{ count: number }>(
-      db,
-      `insert into usage values ($1,$2,1) on conflict (bucket, day) do update set count = usage.count + 1 returning count`,
-      [bucket, day],
-    );
-    if (row!.count > limit) throw new UserError('That is enough notes for today. Try again tomorrow.', 429);
-  }
+  for (const [bucket, limit] of [[device, AI_CALLS_PER_DEVICE], ['all', AI_CALLS_TOTAL]] as const)
+    await spend(db, bucket, limit, 'That is enough notes for today. Try again tomorrow.');
 }
 
 /** The audio lives in memory for this one request and is never written down. */
@@ -481,6 +488,65 @@ export async function speakNote(db: Db, device: string, noteId: string) {
   return sarvam.speak(n.question, n.kind === 'general' ? 'en-IN' : n.language);
 }
 
+/* ---------- Voice notes to each other ---------- */
+
+/** Only the sender and the person it is for can play it. It goes after 30 days, or when either deletes it. */
+export async function sendVoice(
+  db: Db, device: string, plantId: string, toId: string, voice: { bytes: Uint8Array; type: string },
+) {
+  if (!sarvam.isAudioType(voice.type) || !voice.bytes.byteLength) throw new UserError('This recording could not be read. Record it again.');
+  if (voice.bytes.byteLength > MAX_AUDIO) throw new UserError('That recording is too long. Keep it under a minute.');
+  // Real time, not a demo plant's moved clock, decides when a recording is deleted.
+  const real = Date.now();
+  return db.tx(async (q) => {
+    const { plant, me, now } = await open(q, plantId, device, true);
+    const to = await one<MemberRow>(
+      q, `select * from members where id = $1 and plant_id = $2 and status <> 'left'`, [toId, plantId]);
+    if (!to || to.id === me.id) throw new UserError('Choose who the voice note is for.');
+    if (to.status !== 'active') throw new UserError(`${to.name} has not joined yet. Send the seed first, with your voice in it.`, 409);
+    if (!to.device_id) throw new UserError(`${to.name} is part of the sample, so nobody would hear it.`, 409);
+    await q.query('delete from voices where expires_at < $1', [real]);
+    const { used } = (await one<{ used: number }>(
+      q, 'select coalesce(sum(octet_length(audio)), 0)::double precision as used from voices'))!;
+    if (used + voice.bytes.byteLength > VOICE_SPACE) throw new UserError('Thulir has no room for more voice notes right now. Try again later.', 507);
+    await spend(q, `voice:${device}`, VOICES_PER_DEVICE, 'That is enough voice notes for today. How about a call?');
+    await q.query('insert into voices values ($1,$2,$3,$4,$5,$6,$7,$8,null)', [
+      id(), plantId, me.id, to.id, Buffer.from(voice.bytes), sarvam.cleanAudioType(voice.type), real, real + VOICE_DAYS * DAY,
+    ]);
+    // Sending one is staying in touch, with the same once-a-day leaf as before.
+    return record(q, plant, me.id, to.id, 'voice', now);
+  });
+}
+
+async function myVoice(q: Queryable, device: string | null, voiceId: string) {
+  const v = await one<{ id: string; to_member: string; me: string }>(
+    q,
+    `select v.id, v.to_member, m.id as me from voices v join members m on m.id in (v.from_member, v.to_member)
+     where v.id = $1 and v.expires_at > $2 and m.device_id = $3 and m.status = 'active'`,
+    [voiceId, Date.now(), device],
+  );
+  if (!v) throw new UserError('This voice note is no longer available.', 404);
+  return v;
+}
+
+export async function playVoice(db: Queryable, device: string | null, voiceId: string) {
+  const v = await myVoice(db, device, voiceId);
+  const row = (await one<{ audio: Uint8Array; audio_type: string }>(db, 'select audio, audio_type from voices where id = $1', [v.id]))!;
+  return { bytes: row.audio, type: row.audio_type };
+}
+
+export async function heardVoice(db: Db, device: string, voiceId: string) {
+  const v = await myVoice(db, device, voiceId);
+  if (v.to_member === v.me) await db.query('update voices set heard_at = coalesce(heard_at, $2) where id = $1', [v.id, Date.now()]);
+  return { ok: true };
+}
+
+export async function deleteVoice(db: Db, device: string, voiceId: string) {
+  const v = await myVoice(db, device, voiceId);
+  await db.query('delete from voices where id = $1', [v.id]);
+  return { ok: true };
+}
+
 /* ---------- Pausing and leaving ---------- */
 
 export async function setPaused(db: Db, device: string, plantId: string, paused: boolean) {
@@ -492,11 +558,12 @@ export async function setPaused(db: Db, device: string, plantId: string, paused:
   });
 }
 
-/** Flowers stay, without a name. The person's notes and answers go with them. */
+/** Flowers stay, without a name. The person's notes, voice notes and answers go with them. */
 export async function leave(db: Db, device: string, plantId: string) {
   return db.tx(async (q) => {
     const { me, now } = await open(q, plantId, device, true);
     await q.query('delete from notes where member_id = $1', [me.id]);
+    await q.query('delete from voices where from_member = $1 or to_member = $1', [me.id]);
     await q.query('delete from checks where member_id = $1', [me.id]);
     await q.query('update invites set revoked = true, voice = null where created_by = $1 and accepted_at is null', [me.id]);
     // Anyone still waiting for this person's approval needs a new link.
@@ -565,7 +632,12 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
   const notes = await db.query<NoteRow>(
     `select * from notes where plant_id = $1 and (device_id = $2 or shared) and status <> 'dismissed' order by created_at desc limit 20`,
     [plantId, device]);
-  const checked = await db.query<{ event_id: string }>('select event_id from checks where member_id = $1', [me.id]);
+  const voices = await db.query<{ id: string; from_member: string; to_member: string; created_at: number; heard_at: number | null }>(
+    `select id, from_member, to_member, created_at, heard_at from voices
+     where plant_id = $1 and (from_member = $2 or to_member = $2) and expires_at > $3 order by created_at desc limit 50`,
+    [plantId, me.id, Date.now()]);
+  // Both halves answered: the live refresh must not take the card away between them.
+  const checked = await db.query<{ event_id: string }>('select event_id from checks where member_id = $1 and glad is not null and would_have is not null', [me.id]);
 
   // Only this member hears about their own branch, and never while paused.
   const lastMine = Math.max(plant.planted_at, me.joined_at ?? 0, ...events.filter((e) => e.by === me.id || e.with === me.id).map((e) => e.at));
@@ -613,6 +685,10 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
         : // Others see what was shared, not how it was made.
           { id: n.id, about: n.about_member, transcript: n.transcript, question: n.status === 'used' ? n.question : null, shared: true, mine: false, by: n.member_id, status: n.status, kind: null, sourceWords: null, followUp: null, sample: n.sample },
     ),
+    // Whether it was played is told only to the listener, so nobody is left counting.
+    voices: voices.map((x) => ({
+      id: x.id, from: x.from_member, to: x.to_member, at: x.created_at, isNew: x.to_member === me.id && x.heard_at === null,
+    })),
     demo: plant.demo
       ? { today, quietDays: state.quietDays, held: state.held, frozen: state.frozen, movedDays: Math.round(plant.demo_offset / DAY) }
       : null,

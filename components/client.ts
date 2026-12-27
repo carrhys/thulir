@@ -125,11 +125,6 @@ const store = {
     }
   },
 };
-/** Phone numbers never leave this device. */
-export const phoneBook = {
-  get: (memberId: string) => store.get(`thulir:phone:${memberId}`),
-  set: (memberId: string, n: string) => store.set(`thulir:phone:${memberId}`, n),
-};
 export const skipped = {
   has: (key: string) => store.get(`thulir:skip:${key}`) === '1',
   add: (key: string) => store.set(`thulir:skip:${key}`, '1'),
@@ -144,3 +139,58 @@ export function dialable(raw: string): string | null {
   else if (!plus && d.length === 10) d = `91${d}`;
   return d.length >= 10 && d.length <= 15 ? d : null;
 }
+
+/** The ways to reach one person. Kept on this device, and never sent to the server. */
+export interface Ways {
+  phone: string;
+  whatsapp: string;
+  telegram: string;
+  email: string;
+  link: string;
+}
+const NO_WAYS: Ways = { phone: '', whatsapp: '', telegram: '', email: '', link: '' };
+export const contacts = {
+  get(memberId: string): Ways {
+    try {
+      const saved = JSON.parse(store.get(`thulir:ways:${memberId}`) || 'null');
+      if (saved) return { ...NO_WAYS, ...saved };
+    } catch {
+      /* Unreadable: start again. */
+    }
+    // Numbers saved before there were other ways.
+    return { ...NO_WAYS, phone: store.get(`thulir:phone:${memberId}`) };
+  },
+  set: (memberId: string, w: Ways) => store.set(`thulir:ways:${memberId}`, JSON.stringify(w)),
+};
+
+const handle = (raw: string, shape: RegExp) => {
+  const h = raw.trim().replace(/^@/, '');
+  return shape.test(h) ? h : null;
+};
+export const whatsappName = (raw: string) => handle(raw, /^(?!www\.)(?=.*[a-z])[a-z0-9._]{3,35}$/i);
+export const telegramName = (raw: string) =>
+  handle(raw.trim().replace(/^(https?:\/\/)?(t|telegram)\.me\//i, ''), /^[a-z][a-z0-9_]{3,31}$/i);
+export const emailAddress = (raw: string) => (/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(raw.trim()) ? raw.trim() : null);
+/** Only https links, so a saved link can never run code here. */
+export function webLink(raw: string): URL | null {
+  const s = raw.trim();
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`);
+    return u.protocol === 'https:' && u.hostname.includes('.') ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+interface Picked {
+  tel?: string[];
+  email?: string[];
+}
+interface Picker {
+  select(what: string[], options: { multiple: boolean }): Promise<Picked[]>;
+}
+/** The phone's own contact list. The person picks one entry; the rest is never visible to us. */
+export const phoneContacts = () =>
+  (typeof navigator !== 'undefined' && (navigator as unknown as { contacts?: Partial<Picker> }).contacts?.select
+    ? (navigator as unknown as { contacts: Picker }).contacts
+    : null);
