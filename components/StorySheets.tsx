@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { hexOf } from '@/lib/colours';
+import { hexOf, paint } from '@/lib/colours';
 import type { PlantView } from '@/lib/service';
 import type { OpenStory, StoryVersion } from '@/lib/stories';
 import { api, useAction } from './client';
+import { Player } from './Player';
 import { Icon, Recorder, Sheet } from './ui';
 
 type Person = PlantView['people'][number];
@@ -78,7 +79,7 @@ export function TellSheet({ v, people, onClose, onDone, refresh }: {
     <Sheet title={`Tell ${names} a story`} onClose={onClose} unsent={!!voice}>
       {voice ? (
         <>
-          <audio controls src={voice.url} style={{ width: '100%' }} aria-label="Your story" />
+          <Player src={voice.url} seconds={voice.seconds} label="Your story" colour={hexOf(v.people.find((p) => p.id === v.me.id)!.colour)} />
           {act.error && (
             <>
               <p className="error" role="alert">{act.error}</p>
@@ -170,13 +171,13 @@ export function StorySheet({ v, story, onClose, onAsk, onReply, refresh }: {
     <Sheet title={story.title} onClose={onClose} unsent={fixing !== null && fixing !== other?.words}>
       {!full ? (act.error ? <p className="error" role="alert">{act.error}</p> : <p role="status">Opening the story</p>) : (
         <>
-          <section className="telling">
+          <section className="telling own" style={paint(hexOf(teller?.colour ?? '')) as React.CSSProperties}>
             <h3>{story.mine ? 'Your voice' : `${name}’s own voice`}, in {full.toldIn}</h3>
-            <audio ref={original} controls preload="metadata" src={full.audio} aria-label={story.mine ? 'Your story' : `Hear ${name}`}
+            <Player audioRef={original} src={full.audio} seconds={story.seconds} label={story.mine ? 'Your story' : `${name}’s story`}
               onPlay={() => { narration.current?.pause(); if (story.isNew) void api(`${at}/heard`, {}).then(refresh, () => {}); }} />
             {v.sample && <p className="sample">A made-up story in a computer voice. In your own plant this is the person themselves.</p>}
             {full.words
-              ? <details><summary>Read it in {full.toldIn}</summary><p>{full.words}</p></details>
+              ? <details><summary>Read it in {full.toldIn}</summary><p className="read">{full.words}</p></details>
               : <p className="soft">It has not been written out yet, so there is no translation.</p>}
             {story.mine && (
               <div className="row">
@@ -192,13 +193,13 @@ export function StorySheet({ v, story, onClose, onAsk, onReply, refresh }: {
             <section className="telling narrated" data-testid="narration">
               <h3>{full.otherLanguage} narration <span className="badge">AI voice</span></h3>
               {other?.audio ? (
-                <audio ref={narration} controls preload="metadata" src={other.audio} aria-label={`${full.otherLanguage} narration by an AI voice`} onPlay={() => original.current?.pause()} key={other.words} />
+                <Player audioRef={narration} src={other.audio} label={`${full.otherLanguage} narration by an AI voice`} onPlay={() => original.current?.pause()} key={other.words} />
               ) : (
                 <button className="btn main" disabled={act.busy} onClick={listen}><Icon name="sound" />{making || `Hear it in ${full.otherLanguage}`}</button>
               )}
               {other && fixing === null && (
                 <>
-                  <p>{other.words}</p>
+                  <p className="read">{other.words}</p>
                   <p className="soft">{other.byHand ? 'Corrected by the family.' : 'Translated by Sarvam 105B.'} <button className="link inline" onClick={() => setFixing(other.words)}>Something wrong?</button></p>
                 </>
               )}
@@ -221,7 +222,7 @@ export function StorySheet({ v, story, onClose, onAsk, onReply, refresh }: {
               {other?.question && (
                 <>
                   <p className="ask" data-testid="story-question">{other.question}</p>
-                  {other.sourceWords && <p className="soft">Because {name} said “{other.sourceWords}”</p>}
+                  {other.sourceWords && <p className="soft because">Because {name} said “{other.sourceWords}”</p>}
                 </>
               )}
               <button className="btn main" onClick={() => onAsk(story.by, other?.question ?? '')}><Icon name="call" />{other?.question ? `Ask ${name} about this` : `Call ${name}`}</button>

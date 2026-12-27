@@ -67,7 +67,7 @@ export function RemindersSheet({ v, push, onClose, refresh }: { v: PlantView; pu
           </div>}
         </>
       )}
-      <label className="choice">
+      <label className="choice toggle">
         <input type="checkbox" checked={v.me.names} disabled={act.busy}
           onChange={(e) => { const names = e.target.checked; void act.run(async () => { await api(`plants/${v.id}/prefs`, { names }); await refresh(); }); }} />
         <span>Show names on my locked phone<small>Off, a reminder says “A birthday is tomorrow”, and you open Thulir to see whose.</small></span>

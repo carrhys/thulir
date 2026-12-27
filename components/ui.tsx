@@ -1,25 +1,13 @@
 'use client';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { COLOURS } from '@/lib/colours';
+import { ICONS, type IconName } from './icons';
 import { FlowerArt, paintedHouse } from './PlantArt';
+import { dotsPath } from './Player';
 import { sheetOpened } from './sheet-history';
 
-export function Icon({ name, size = 24 }: { name: 'close' | 'people' | 'back' | 'mic' | 'stop' | 'sound' | 'call' | 'clock'; size?: number }) {
-  const d = {
-    close: 'M6 6l12 12M18 6L6 18',
-    people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.4-4 3-6 6.5-6s6.1 2 6.5 6M16 4.500a3.5 3.5 0 010 6.500M18 14.500c2 .8 3.2 2.6 3.5 5.5',
-    back: 'M15 5l-7 7 7 7',
-    mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5.5 11.500a6.5 6.5 0 0013 0M12 18v3',
-    call: 'M6.5 3.500h3l1.5 4.5-2 1.500a12 12 0 005.5 5.500l1.5-2 4.5 1.500v3a2.5 2.5 0 01-2.7 2.500C10.5 19.5 4.5 13.5 4 6.200A2.5 2.5 0 016.5 3.500z',
-    clock: 'M12 3.500a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 7.500V12l3 2',
-    stop: 'M7 7h10v10H7z',
-    sound: 'M4 9.500v5h3.500L12 18.500v-13L7.5 9.500zM15.5 9a4 4 0 010 6M18 6.500a8 8 0 010 11',
-  }[name];
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'stop' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
+export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 }
 
 /** Lets a recorder tell its sheet that something is being recorded. */
@@ -132,6 +120,29 @@ export function ColourPicker({ value, onChange, taken = [] }: { value: string; o
   );
 }
 
+const COLUMNS = 38;
+
+/** Reads how loud the microphone is, from 0 to 1. Nothing is kept or sent. */
+function listenTo(stream: MediaStream) {
+  try {
+    const ctx = new AudioContext();
+    void ctx.resume().catch(() => {}); // Safari starts it paused.
+    const ears = ctx.createAnalyser();
+    ears.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(ears);
+    const wave = new Float32Array(ears.fftSize);
+    return {
+      read: () => {
+        ears.getFloatTimeDomainData(wave);
+        return Math.min(1, Math.sqrt(wave.reduce((n, x) => n + x * x, 0) / wave.length) * 5);
+      },
+      close: () => void ctx.close().catch(() => {}),
+    };
+  } catch {
+    return null; // The recording works without the dots.
+  }
+}
+
 export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; onDone: (audio: Blob, seconds: number) => void; label: string }) {
   const [state, setState] = useState<'idle' | 'on'>('idle');
   const [at, setAt] = useState(0);
@@ -140,6 +151,12 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
   const stream = useRef<MediaStream | null>(null);
   const dropped = useRef(false);
   const setRecording = useContext(Recording);
+  /** How loud the last few moments were, so the dots follow the person's own voice. */
+  const [levels, setLevels] = useState<number[]>([]);
+  const meter = useRef<{ read: () => number; close: () => void } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // The panel grows as recording starts. Keep the stop button in reach.
+  useEffect(() => { if (state === 'on') box.current?.scrollIntoView({ block: 'nearest' }); }, [state]);
   useEffect(() => {
     setRecording(state === 'on');
     return () => setRecording(false);
@@ -152,6 +169,7 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
       dropped.current = true;
       if (rec.current?.state === 'recording') rec.current.stop();
       stream.current?.getTracks().forEach((t) => t.stop());
+      meter.current?.close();
     };
   }, []);
   useEffect(() => {
@@ -160,6 +178,8 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
     const t = setInterval(() => {
       const s = (Date.now() - start) / 1000;
       setAt(s);
+      const now = meter.current?.read() ?? 0;
+      setLevels((l) => [...l.slice(1 - COLUMNS), now]);
       if (s >= seconds) rec.current?.stop();
     }, 100);
     return () => clearInterval(t);
@@ -178,12 +198,16 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
       r.ondataavailable = (e) => parts.push(e.data);
       r.onstop = () => {
         s.getTracks().forEach((t) => t.stop());
+        meter.current?.close();
+        meter.current = null;
         if (dropped.current) return;
         setState('idle');
         onDone(new Blob(parts, { type: r.mimeType }), (Date.now() - began) / 1000);
       };
       rec.current = r;
       setAt(0);
+      setLevels([]);
+      meter.current = listenTo(s);
       const began = Date.now();
       r.start();
       setState('on');
@@ -193,17 +217,16 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
   };
 
   return (
-    <div className="recorder">
-      <button
-        type="button"
-        className="record"
-        style={{ '--p': `${Math.min(100, (at / seconds) * 100)}%` } as React.CSSProperties}
-        onClick={() => (state === 'on' ? rec.current?.stop() : void begin())}
-        aria-label={state === 'on' ? 'Stop recording' : label}
-      >
-        <Icon name={state === 'on' ? 'stop' : 'mic'} />
-      </button>
+    <div ref={box} className="recorder" data-on={state === 'on'}>
+      {state === 'on' && (
+        <svg className="speaking" viewBox={`0 0 ${COLUMNS * 8} 88`} aria-hidden="true">
+          <path d={dotsPath([...Array<number>(COLUMNS - levels.length).fill(0), ...levels], 11, 2.7)} />
+        </svg>
+      )}
       <span role="status">{state === 'on' ? `${Math.max(0, Math.ceil(seconds - at))} seconds left` : label}</span>
+      <button type="button" className="record" onClick={() => (state === 'on' ? rec.current?.stop() : void begin())} aria-label={state === 'on' ? 'Stop recording' : label}>
+        <Icon name={state === 'on' ? 'stop' : 'mic'} size={34} />
+      </button>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );

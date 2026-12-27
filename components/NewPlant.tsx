@@ -53,7 +53,7 @@ export function NewPlant() {
               <label key={v} className="choice"><input type="radio" name="rhythm" value={v} defaultChecked={v === 'weekly'} />{t}</label>
             ))}
           </fieldset>
-          <label className="choice">
+          <label className="choice toggle">
             <input type="checkbox" name="demo" />
             <span>Make this a demo plant<small>Lets you move its clock by hand to see it sleep, fade and recover. This can't be changed later.</small></span>
           </label>

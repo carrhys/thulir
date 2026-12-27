@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type { InviteView } from '@/lib/service';
 import { api, useAction, useLive } from './client';
 import { PlantStage } from './PlantStage';
+import { Player } from './Player';
 import { ColourPicker } from './ui';
 
 export function Seed({ token }: { token: string }) {
@@ -57,7 +58,7 @@ export function Seed({ token }: { token: string }) {
               {v.hasVoice && (
                 <div className="field">
                   <span>A message from {v.from}</span>
-                  <audio controls src={`/api/invites/${token}/voice`} style={{ width: '100%' }} />
+                  <Player src={`/api/invites/${token}/voice`} label={`A message from ${v.from}`} />
                 </div>
               )}
               <label className="field">

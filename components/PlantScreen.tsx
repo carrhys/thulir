@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PLACES } from '@/lib/places';
 import { timeThere } from '@/lib/clock';
-import { hexOf } from '@/lib/colours';
+import { hexOf, paint } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { REWARDS, rounds } from '@/lib/streak';
@@ -162,10 +162,12 @@ export function PlantScreen({ id }: { id: string }) {
   const quiet = !request && !called && !confirm && !newVoices.length && !newStories.length && !used[0];
 
   return (
-    <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light} data-place={v.me.place}>
+    <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light} data-place={v.me.place}
+      style={paint(hexOf(v.people.find((p) => p.id === v.me.id)?.colour ?? '')) as React.CSSProperties}>
       <section className="wall" data-testid="wall">
         <div className="wall-head">
           <h1>{v.name}</h1>
+          <button className="round speak" onClick={() => voice.speak(say)} aria-label={voice.speaking ? 'Stop the plant' : 'Hear the plant'}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
           <button className="round" onClick={() => setOpen('people')} aria-label="People and settings"><Icon name="people" /></button>
         </div>
         <div className="says" ref={bubble}>
@@ -173,7 +175,6 @@ export function PlantScreen({ id }: { id: string }) {
             <span lang={say.tongue} className="line">{say.text}</span>
             {say.means && <span className="means">{say.means}</span>}
           </p>
-          <button className="round" onClick={() => voice.speak(say)} aria-label={voice.speaking ? 'Stop the plant' : 'Hear the plant'}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
         </div>
         <LivePlant v={v} heading={heading} splash={splash} light={there?.light} loudness={loudness}
           onTouch={(t) => { if (t.kind === 'pot') voice.speak(say); else if (t.kind === 'charm') setStory(t.id); }} />
@@ -181,10 +182,10 @@ export function PlantScreen({ id }: { id: string }) {
 
       <section className="floor">
         <div className="stack">
-          {error && <p className="error" role="alert">Not up to date. {error.message}</p>}
+          {error && <p className="error stale" role="alert"><Icon name="offline" /><span><strong>Not up to date.</strong> {error.message}</span></p>}
           {voice.failed && <p className="error" role="alert">The plant’s voice could not play. Check your connection and tap again.</p>}
           {there && (
-            <p className="there" data-testid="there"><Icon name="clock" /><span>It’s <strong>{there.time}</strong> for {near!.name}. {there.good ? 'A good time to call.' : 'A voice note can wait for the morning.'}</span></p>
+            <p className="there" data-testid="there"><strong>{there.time} for {near!.name}</strong> <span>{there.good ? 'A good time to call.' : 'A voice note can wait for the morning.'}</span></p>
           )}
 
           {request && (

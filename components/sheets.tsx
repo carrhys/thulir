@@ -2,11 +2,13 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { timeThere } from '@/lib/clock';
-import { hexOf } from '@/lib/colours';
+import { field, hexOf, paint } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { api, contacts, dialable, emailAddress, phoneContacts, telegramName, useAction, webLink, whatsappName, type Ways } from './client';
 import { dropSheetEntry } from './sheet-history';
+import { Player } from './Player';
+import type { IconName } from './icons';
 import { FlowerIcon, Icon, Recorder, Sheet, SureButton } from './ui';
 
 type Person = PlantView['people'][number];
@@ -144,16 +146,16 @@ export function CallSheet({ people, start, ask, onClose, onCalled, onVoice }: {
       ) : (
         <>
           <div className="ways">
-            {number && <a className="btn main" href={`https://wa.me/${number}`} target="_blank" rel="noreferrer" onClick={go}>Open WhatsApp</a>}
-            {number && <a className="btn line" href={`tel:+${number}`} onClick={go}>Phone</a>}
-            {number && <a className="btn line" href={`sms:+${number}`} onClick={go}>Text message</a>}
-            {telegram && <a className="btn line" href={`https://t.me/${telegram}`} target="_blank" rel="noreferrer" onClick={go}>Telegram</a>}
-            {email && <a className="btn line" href={`mailto:${email}`} onClick={go}>Email</a>}
-            {link && <a className="btn line" href={link.href} target="_blank" rel="noreferrer" onClick={go}>{link.hostname.replace(/^www\./, '')}</a>}
+            {number && <a className="btn main" href={`https://wa.me/${number}`} target="_blank" rel="noreferrer" onClick={go}><Icon name="whatsapp" />Open WhatsApp</a>}
+            {number && <a className="btn line" href={`tel:+${number}`} onClick={go}><Icon name="call" />Phone</a>}
+            {number && <a className="btn line" href={`sms:+${number}`} onClick={go}><Icon name="text" />Text message</a>}
+            {telegram && <a className="btn line" href={`https://t.me/${telegram}`} target="_blank" rel="noreferrer" onClick={go}><Icon name="telegram" />Telegram</a>}
+            {email && <a className="btn line" href={`mailto:${email}`} onClick={go}><Icon name="mail" />Email</a>}
+            {link && <a className="btn line" href={link.href} target="_blank" rel="noreferrer" onClick={go}><Icon name={/(^|\.)instagram\.com$/.test(link.hostname) ? 'instagram' : 'link'} />{link.hostname.replace(/^www\./, '')}</a>}
             {username && (
               <button className="btn line" onClick={() => void navigator.clipboard.writeText(username).then(
                 () => setCopied('Copied. Open WhatsApp and paste it into the search.'), () => setCopied(`Search for ${username} in WhatsApp.`))}>
-                Copy WhatsApp username
+                <Icon name="copy" />Copy WhatsApp username
               </button>
             )}
           </div>
@@ -161,7 +163,7 @@ export function CallSheet({ people, start, ask, onClose, onCalled, onVoice }: {
           <button className="link" onClick={() => setEditing(true)}>Change how you reach {person.name}</button>
         </>
       )}
-      {person.status === 'active' && <button className="btn line" onClick={() => onVoice(who)}>Send a voice note in Thulir</button>}
+      {person.status === 'active' && <button className="btn line" onClick={() => onVoice(who)}><Icon name="mic" />Send a voice note in Thulir</button>}
     </Sheet>
   );
 }
@@ -176,7 +178,7 @@ export function VoiceSheet({ v, people, to, onClose, onSent, onInvite, refresh }
   refresh: () => Promise<void>;
 }) {
   const [who, setWho] = useState(to ?? (people.find((p) => p.status === 'active') ?? people[0]!).id);
-  const [voice, setVoice] = useState<{ blob: Blob; url: string } | null>(null);
+  const [voice, setVoice] = useState<{ blob: Blob; url: string; seconds: number } | null>(null);
   const act = useAction();
   const person = people.find((p) => p.id === who) ?? people[0]!;
   const send = () =>
@@ -201,13 +203,13 @@ export function VoiceSheet({ v, people, to, onClose, onSent, onInvite, refresh }
         <>
           {voice ? (
             <>
-              <audio controls src={voice.url} style={{ width: '100%' }} />
+              <Player src={voice.url} seconds={voice.seconds} label="Your recording" colour={hexOf(v.people.find((p) => p.id === v.me.id)!.colour)} />
               <div className="row">
                 <button className="btn main" disabled={act.busy} onClick={send}>{act.busy ? 'Sending' : `Send to ${person.name}`}</button>
                 <button className="btn line" disabled={act.busy} onClick={() => setVoice(null)}>Record it again</button>
               </div>
             </>
-          ) : <Recorder seconds={60} label="Record a voice note" onDone={(blob) => setVoice({ blob, url: URL.createObjectURL(blob) })} />}
+          ) : <Recorder seconds={60} label="Record a voice note" onDone={(blob, seconds) => setVoice({ blob, seconds, url: URL.createObjectURL(blob) })} />}
           {act.error && <p className="error" role="alert">{act.error}</p>}
           <p className="soft">{person.name} hears it the next time they open Thulir. Only the two of you can play it. It is deleted after 30 days, or when either of you deletes it. It does not go to Sarvam.</p>
         </>
@@ -245,17 +247,17 @@ export function ListenSheet({ v, refresh, onStory, onTell, onClose }: {
 export type Talk = 'voice' | 'tell' | 'give' | 'note';
 export function TalkSheet({ people, waiting, onPick, onClose }: { people: Person[]; waiting: boolean; onPick: (t: Talk) => void; onClose: () => void }) {
   const one = people.length === 1 ? people[0]!.name : null;
-  const rows: [Talk, string, string][] = [
-    ['voice', 'Send a voice note', `Up to a minute, for ${one ?? 'one person'} only`],
-    ['tell', 'Tell a story', '30 seconds in your language. They can hear it in English too'],
-    ['give', 'Thank you, sorry or a small gift', `Left beside the plant for ${one ?? 'one person'}`],
-    ['note', waiting ? 'Finish your note to yourself' : 'Leave yourself a note', 'Get one good question for next time'],
+  const rows: [Talk, IconName, string, string][] = [
+    ['voice', 'mic', 'Send a voice note', `Up to a minute, for ${one ?? 'one person'} only`],
+    ['tell', 'story', 'Tell a story', '30 seconds in your language. They can hear it in English too'],
+    ['give', 'gift', 'Thank you, sorry or a small gift', `Left beside the plant for ${one ?? 'one person'}`],
+    ['note', 'note', waiting ? 'Finish your note to yourself' : 'Leave yourself a note', 'Get one good question for next time'],
   ];
   return (
     <Sheet title="What would you like to say?" onClose={onClose}>
       <div>
-        {rows.map(([t, title, about]) => (
-          <button key={t} className="pick" onClick={() => onPick(t)}><span><strong>{title}</strong><small>{about}</small></span></button>
+        {rows.map(([t, icon, title, about]) => (
+          <button key={t} className="pick" onClick={() => onPick(t)}><Icon name={icon} size={28} /><span><strong>{title}</strong><small>{about}</small></span></button>
         ))}
       </div>
     </Sheet>
@@ -270,7 +272,7 @@ export function VoiceNote({ v, note, refresh, onPlay }: { v: PlantView; note: Pl
   return (
     <div className="voice">
       <p>{mine ? `To ${name}` : `From ${name}`} <span className="soft">{when}</span></p>
-      <audio controls preload="none" src={`/api/voices/${note.id}`} aria-label={`Voice note ${mine ? 'to' : 'from'} ${name}`}
+      <Player preload="none" src={`/api/voices/${note.id}`} label={`Voice note ${mine ? 'to' : 'from'} ${name}`} colour={hexOf(v.people.find((p) => p.id === note.from)?.colour ?? '')}
         onPlay={() => { onPlay?.(); if (note.isNew) void api(`voices/${note.id}/heard`, {}).catch(() => {}); }} />
       {act.error && <p className="error" role="alert">{act.error}</p>}
       <SureButton label="Delete for both of you" question={`This removes it for you and ${name}. It can’t be brought back.`} yes="Delete it" busy={act.busy}
@@ -356,15 +358,15 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
     );
   return (
     <Sheet title="People and settings" onClose={onClose}>
-      <div>
+      <ul className="people">
         {here.map((p) => (
-          <div className="person" key={p.id}>
-            <span className="knot" style={{ background: hexOf(p.colour) }} />
-            <div>{p.id === v.me.id && p.name !== 'You' ? `${p.name} (you)` : p.name}{p.status === 'invited' && <><br /><span className="soft">Has not joined yet</span></>}</div>
-            {p.status === 'invited' && <button className="btn main small" onClick={() => setInviting(p)}>Send the seed</button>}
-          </div>
+          <li key={p.id} style={paint(hexOf(p.colour)) as React.CSSProperties}>
+            <FlowerIcon colours={[field(hexOf(p.colour)).on]} />
+            <strong>{p.id === v.me.id && p.name !== 'You' ? `${p.name} (you)` : p.name}</strong>
+            {p.status === 'invited' && <><span>Has not joined yet</span><button className="btn small" onClick={() => setInviting(p)}>Send the seed</button></>}
+          </li>
         ))}
-      </div>
+      </ul>
       {room && (
         <form className="sheet" onSubmit={(e) => {
           e.preventDefault();
@@ -375,12 +377,12 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
           <button className="btn line" disabled={act.busy}>Add to the plant</button>
         </form>
       )}
-      <label className="choice">
+      <label className="choice toggle">
         <input type="checkbox" checked={v.me.paused} disabled={act.busy}
           onChange={(e) => { const paused = e.target.checked; void act.run(async () => { await api(`plants/${v.id}/pause`, { paused }); await refresh(); }); }} />
         <span>Pause my branch<small>Stops the plant's prompts for you. Others are not told.</small></span>
       </label>
-      <label className="choice">
+      <label className="choice toggle">
         <input type="checkbox" checked={v.me.drama} disabled={act.busy} onChange={(e) => pref({ drama: e.target.checked })} />
         <span>Dramatic plant<small>When it has been quiet it sulks, cries and faints, only at you. Off, it says a gentle hello.</small></span>
       </label>
@@ -392,7 +394,7 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
           ))}
         </div>
       </fieldset>
-      <label className="choice">
+      <label className="choice toggle">
         <input type="checkbox" checked={v.me.shareTime} disabled={act.busy}
           onChange={(e) => { const share = e.target.checked; void act.run(async () => { await api(`plants/${v.id}/clock`, { share, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }); await refresh(); }); }} />
         <span>Show others my local time<small>So they know when to call. It comes from this phone’s clock. They never see where you are.</small></span>
@@ -405,7 +407,7 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
 
 function InviteSheet({ v, person, onClose }: { v: PlantView; person: Person; onClose: () => void }) {
   const act = useAction();
-  const [voice, setVoice] = useState<{ blob: Blob; url: string } | null>(null);
+  const [voice, setVoice] = useState<{ blob: Blob; url: string; seconds: number } | null>(null);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const words = `I planted a seed for us. Open it and we can grow it together: ${link}`;
@@ -423,10 +425,10 @@ function InviteSheet({ v, person, onClose }: { v: PlantView; person: Person; onC
           <p>You can add your voice, so {person.name} knows it is from you.</p>
           {voice ? (
             <>
-              <audio controls src={voice.url} style={{ width: '100%' }} />
+              <Player src={voice.url} seconds={voice.seconds} label="Your recording" colour={hexOf(v.people.find((p) => p.id === v.me.id)!.colour)} />
               <button className="link" onClick={() => setVoice(null)}>Record it again</button>
             </>
-          ) : <Recorder label="Record a message" onDone={(blob) => setVoice({ blob, url: URL.createObjectURL(blob) })} />}
+          ) : <Recorder label="Record a message" onDone={(blob, seconds) => setVoice({ blob, seconds, url: URL.createObjectURL(blob) })} />}
           {act.error && <p className="error" role="alert">{act.error}</p>}
           <button className="btn main" disabled={act.busy} onClick={make}>{voice ? 'Make the link' : 'Make the link without a message'}</button>
         </>
@@ -435,8 +437,8 @@ function InviteSheet({ v, person, onClose }: { v: PlantView; person: Person; onC
           <p>This link works once, for seven days. Making another cancels this one.</p>
           <label className="field"><span>Link for {person.name}</span><input type="text" readOnly value={link} onFocus={(e) => e.target.select()} data-testid="link" /></label>
           <div className="row">
-            <a className="btn main" href={`https://wa.me/${dialable(contacts.get(person.id).phone) ?? ''}?text=${encodeURIComponent(words)}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>
-            <button className="btn line" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => act.setError('Copying is blocked here. Select the link and copy it.'))}>{copied ? 'Copied' : 'Copy link'}</button>
+            <a className="btn main" href={`https://wa.me/${dialable(contacts.get(person.id).phone) ?? ''}?text=${encodeURIComponent(words)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" />Send on WhatsApp</a>
+            <button className="btn line" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => act.setError('Copying is blocked here. Select the link and copy it.'))}><Icon name="copy" />{copied ? 'Copied' : 'Copy link'}</button>
             {typeof navigator.share === 'function' && (
               <button className="btn line" onClick={() => void navigator.share({ text: words }).catch(() => {})}>Send another way</button>
             )}

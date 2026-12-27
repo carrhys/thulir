@@ -34,7 +34,7 @@ export function Home() {
       <section className="wall">
         <div className="wall-head">
           <div>
-            <h1><span lang="ta">துளிர்</span> Thulir</h1>
+            <h1 className="mark"><span lang="ta">துளிர்</span> Thulir</h1>
             <p>Make time for your people. Watch your shared plant bloom.</p>
           </div>
         </div>
