@@ -1,36 +1,34 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { timeThere } from '@/lib/clock';
 import { hexOf } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
+import { REWARDS, rounds } from '@/lib/streak';
 import { api, skipped, useAction, useLive } from './client';
-import { PlantStage } from './PlantStage';
-import type { Splash, Touched } from './plant3d/scene';
-import { CallSheet, FlowersSheet, LogSheet, PeopleSheet, VoiceNote, VoiceSheet } from './sheets';
+import { DatesSheet, SoonCard } from './Dates';
+import { GiftCard, GIFTS, GiveSheet } from './GestureSheets';
 import { NoteSheet, readAloud } from './NoteSheet';
+import { PlantStage } from './PlantStage';
+import type { SceneInput, Splash, Touched } from './plant3d/scene';
+import { ReminderInvite, RemindersSheet } from './Reminders';
+import { CallSheet, FlowersSheet, ListenSheet, LogSheet, PeopleSheet, TalkSheet, VoiceNote, VoiceSheet } from './sheets';
+import { StorySheet, TellSheet } from './StorySheets';
+import { StreakSheet, earned } from './Streak';
 import { Icon } from './ui';
+import { usePlantVoice } from './usePlantVoice';
+import { usePush } from './usePush';
 
-/** The plant is only ever cheerful, hopeful or sleepy. It never blames anyone. */
-function plantWords(v: PlantView): string {
-  const p = v.plant;
-  if (p.stage === 'dry') return 'Resting deeply. Your flowers are safe, and one conversation wakes me.';
-  if (p.stage === 'faded') return 'Still dozing. One conversation wakes me.';
-  if (p.stage === 'asleep') return 'Fast asleep. One conversation wakes me.';
-  if (!p.flowersShown && v.flowers.length > 1) return 'Awake again! Talk on another day and the flowers will open too.';
-  if (p.nudge) return v.circle === 'pair' ? `A good day to say hello to ${other(v)?.name ?? 'someone'}?` : 'A good day to say hello to someone here?';
-  const last = v.flowers.at(-1);
-  if (!last) return 'Freshly planted. Your first conversation brings the first bud.';
-  if (!last.open) return 'There is a new bud. It will open soon.';
-  return 'Happy in the morning light.';
-}
-const other = (v: PlantView) => v.people.find((p) => p.id !== v.me.id && p.status !== 'left');
-
-type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice';
+type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'give' | 'streak' | 'dates' | 'reminders';
 
 export function PlantScreen({ id }: { id: string }) {
   const { data: v, error, refresh } = useLive<PlantView>(`plants/${id}`);
   const [open, setOpen] = useState<Open>(null);
+  const [story, setStory] = useState<string | null>(null);
+  /** Who a call is for, and what to ask them. */
+  const [calling, setCalling] = useState<{ id: string | null; ask: string }>({ id: null, ask: '' });
+  const [giveTo, setGiveTo] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [called, setCalled] = useState<string | null>(null);
   const [voiceTo, setVoiceTo] = useState<string | null>(null);
@@ -38,25 +36,51 @@ export function PlantScreen({ id }: { id: string }) {
   const [playing, setPlaying] = useState<string[]>([]);
   const [, redraw] = useState(0);
   const act = useAction();
+  const push = usePush();
+  // The plant stands clear of whatever it is saying, however long that is.
+  const [heading, setHeading] = useState(205);
+  const watching = useRef<ResizeObserver | null>(null);
+  const bubble = useCallback((el: HTMLDivElement | null) => {
+    watching.current?.disconnect();
+    if (!el) return;
+    watching.current = new ResizeObserver(() => setHeading(el.offsetTop + el.offsetHeight));
+    watching.current.observe(el);
+  }, []);
+  const loudness = useRef<((level: number) => void) | null>(null);
+  const voice = usePlantVoice(loudness);
   const [splash, setSplash] = useState<{ kind: Splash; n: number } | null>(null);
   const play = (kind: Splash) => setSplash((s) => ({ kind, n: (s?.n ?? 0) + 1 }));
 
   // Growth from the other phone gets the same moment as growth from this one.
-  const seen = useRef<{ leaves: number; colours: number; flowers: number } | null>(null);
+  const seen = useRef<{ leaves: number; colours: number; flowers: number; best: number } | null>(null);
   useEffect(() => {
     if (!v) return;
     const now = {
       leaves: v.people.reduce((n, p) => n + p.leaves, 0),
       flowers: v.flowers.length,
+      best: v.streak.best,
       colours: v.flowers.reduce((n, f) => n + f.colours.length, 0),
     };
     const was = seen.current;
     seen.current = now;
     if (!was) return;
+    const won = REWARDS.find((x) => x.at > was.best && x.at <= now.best);
+    if (won) setTimeout(() => setToast(`${rounds(won.at, v.rhythm)} in a row! You earned ${won.name.toLowerCase()}.`), 1200);
     if (now.flowers > was.flowers) play('bud');
     else if (now.colours > was.colours) play('flower');
     else if (now.leaves > was.leaves) play('leaf');
   }, [v]);
+
+  // The phone's own clock setting, so that others can see what time it is here.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const clockIsOld = !!v && v.me.shareTime && v.me.timeZone !== zone;
+  useEffect(() => {
+    if (clockIsOld) void api(`plants/${id}/clock`, { timeZone: zone }).catch(() => {});
+  }, [clockIsOld, id, zone]);
+
+  // What the plant was saying no longer fits once its mood changes.
+  const { stop } = voice;
+  useEffect(() => stop, [v?.plant.say.id, stop]);
 
   useEffect(() => {
     if (!toast) return;
@@ -80,7 +104,8 @@ export function PlantScreen({ id }: { id: string }) {
   const name = (mid: string | null) => v.people.find((p) => p.id === mid)?.name ?? 'someone who was here';
   const others = v.people.filter((p) => p.id !== v.me.id && p.status !== 'left');
   const only = v.circle === 'pair' ? others[0] : undefined;
-  const close = () => setOpen(null);
+  const close = () => { setOpen(null); setStory(null); };
+  const call = (who: string | null = null, ask = '') => { setStory(null); setCalling({ id: who, ask }); setOpen('call'); };
 
   const log = (kind: Kind, withId: string) =>
     act.run(async () => {
@@ -113,6 +138,9 @@ export function PlantScreen({ id }: { id: string }) {
 
   const sendVoice = (to: string | null) => { setVoiceTo(to); setOpen('voice'); };
   const newVoices = v.voices.filter((x) => x.isNew || playing.includes(x.id));
+  const newStories = v.stories.filter((x) => x.isNew);
+  const unheard = v.voices.filter((x) => x.isNew).length + newStories.length;
+  const soon = v.dates.filter((d) => d.inDays <= (d.mine ? 0 : 7) && !skipped.has(`soon:${d.id}:${d.on}`));
   const request = v.requests[0];
   const confirm = v.toConfirm.find((e) => !skipped.has(e.id));
   const check = v.unchecked.find((e) => !skipped.has(`check:${e.id}`));
@@ -121,23 +149,38 @@ export function PlantScreen({ id }: { id: string }) {
   const shared = v.notes.filter((n) => !n.mine);
   const waiting = v.notes.find((n) => n.mine && (n.status === 'follow_up' || n.status === 'suggested'));
 
+  const near = others.find((p) => p.id === (newVoices[0]?.from ?? newStories[0]?.by) && p.clock !== null) ?? others.find((p) => p.clock !== null);
+  const there = near ? timeThere(near.clock!, Date.now()) : null;
+  const say = v.plant.say;
+  const opened = v.stories.find((x) => x.id === story);
+  const askPush = (push.state === 'off' || push.state === 'install') && !skipped.has('push') && v.flowers.length > 0;
+  const quiet = !request && !called && !confirm && !newVoices.length && !newStories.length && !used[0];
+
   return (
-    <main className="house split" data-stage={v.plant.stage}>
+    <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light}>
       <section className="wall" data-testid="wall">
         <div className="wall-head">
-          <div>
-            <h1>{v.name}</h1>
-            <p role="status" data-testid="words">{plantWords(v)}</p>
-          </div>
+          <h1>{v.name}</h1>
           <button className="round" onClick={() => setOpen('people')} aria-label="People and settings"><Icon name="people" /></button>
         </div>
-        <LivePlant v={v} splash={splash} />
+        <div className="says" ref={bubble}>
+          <p role="status" data-testid="words" data-mood={v.plant.mood}>
+            <span lang={say.tongue} className="line">{say.text}</span>
+            {say.means && <span className="means">{say.means}</span>}
+          </p>
+          <button className="round" onClick={() => voice.speak(say)} aria-label={voice.speaking ? 'Stop the plant' : 'Hear the plant'}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
+        </div>
+        <LivePlant v={v} heading={heading} splash={splash} light={there?.light} loudness={loudness}
+          onTouch={(t) => { if (t.kind === 'pot') voice.speak(say); else if (t.kind === 'charm') setStory(t.id); }} />
       </section>
 
       <section className="floor">
         <div className="stack">
-          {v.sample && <p className="sample">This is a sample family. You are real; Amma, Appa and Meena are not.</p>}
           {error && <p className="error" role="alert">Not up to date. {error.message}</p>}
+          {voice.failed && <p className="error" role="alert">The plant’s voice could not play. Check your connection and tap again.</p>}
+          {there && (
+            <p className="there" data-testid="there"><Icon name="clock" /><span>It’s <strong>{there.time}</strong> for {near!.name}. {there.good ? 'A good time to call.' : 'A voice note can wait for the morning.'}</span></p>
+          )}
 
           {request && (
             <div className="paper" data-testid="request">
@@ -150,22 +193,15 @@ export function PlantScreen({ id }: { id: string }) {
             </div>
           )}
 
-          {newVoices.map((x) => (
-            <div className="paper" key={x.id} data-testid="voice">
-              <h2>{name(x.from)} sent you a voice note</h2>
-              <VoiceNote v={v} note={x} refresh={refresh} onPlay={() => setPlaying((p) => (p.includes(x.id) ? p : [...p, x.id]))} />
-              <button className="btn line small" onClick={() => sendVoice(x.from)}>Reply with your voice</button>
-            </div>
-          ))}
-
           {called && (
             <div className="paper" data-testid="called">
               <h2>Did you get through to {name(called)}?</h2>
-              <div className="row">
-                <button className="btn main" disabled={act.busy} onClick={() => log('conversation', called)}>We talked</button>
-                <button className="btn line" disabled={act.busy} onClick={() => log('attempt', called)}>No answer</button>
+              <button className="btn main" disabled={act.busy} onClick={() => log('conversation', called)}>We talked</button>
+              <div className="thirds">
+                <button className="btn line" disabled={act.busy} onClick={() => log('attempt', called)}>I tried</button>
+                <button className="btn line" disabled={act.busy} onClick={() => log('meeting', called)}>We met</button>
+                <button className="btn line" onClick={() => setCalled(null)}>Not now</button>
               </div>
-              <button className="link" onClick={() => setCalled(null)}>Not yet</button>
             </div>
           )}
 
@@ -180,6 +216,24 @@ export function PlantScreen({ id }: { id: string }) {
             </div>
           )}
 
+          {newVoices.map((x) => (
+            <div className="paper" key={x.id} data-testid="voice">
+              <h2>{name(x.from)} sent you a voice note</h2>
+              <VoiceNote v={v} note={x} refresh={refresh} onPlay={() => setPlaying((p) => (p.includes(x.id) ? p : [...p, x.id]))} />
+              <button className="btn line small" onClick={() => sendVoice(x.from)}>Reply with your voice</button>
+            </div>
+          ))}
+
+          {newStories.map((x) => (
+            <div className="paper" key={x.id} data-testid="story">
+              <h2>{name(x.by)} told you a story</h2>
+              <p className="storied"><span lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</span><span className="soft">{x.seconds ? `${x.seconds} seconds, ` : ''}in {x.language}</span></p>
+              <button className="btn main" onClick={() => setStory(x.id)}><Icon name="sound" />Hear {name(x.by)}</button>
+            </div>
+          ))}
+
+          {v.gestures.map((x) => <GiftCard key={x.id} v={v} gift={x} onCall={call} refresh={refresh} />)}
+
           {!called && !confirm && check && (
             <Check key={check.id} who={name(check.about)} save={(b) => api(`plants/${id}/events/${check.id}/check`, b)}
               done={() => { skipped.add(`check:${check.id}`); redraw((n) => n + 1); }} />
@@ -187,10 +241,13 @@ export function PlantScreen({ id }: { id: string }) {
 
           {v.branchReady && <p className="paper">Your branch is ready for a new leaf. Only you can see this.</p>}
 
+          {soon.map((d) => <SoonCard key={d.id} day={d} onCall={others.length ? () => call(d.about) : undefined} onSkip={() => { skipped.add(`soon:${d.id}:${d.on}`); redraw((n) => n + 1); }} />)}
+
           {used[0] && (
             <div className="paper" data-testid="next">
-              <h3>For next time</h3>
+              <h3>{used[0].about ? `Something to ask ${name(used[0].about)}` : 'For next time'}</h3>
               <p className="ask">{used[0].question}</p>
+              <button className="btn main" onClick={() => call(used[0]!.about, used[0]!.question!)}><Icon name="call" />Call {name(used[0].about)}</button>
               <div className="row">
                 <button className="btn line small" onClick={() => act.run(async () => setToast((await readAloud(used[0]!.id, used[0]!.question!)) ?? ''))} disabled={act.busy}><Icon name="sound" />Read aloud</button>
                 <button className="btn line small" onClick={() => setOpen('note')}>See your notes</button>
@@ -207,13 +264,36 @@ export function PlantScreen({ id }: { id: string }) {
 
           {act.error && <p className="error" role="alert">{act.error}</p>}
 
-          <button className="btn main" onClick={() => setOpen('call')} disabled={!others.length}>{only ? `Call or message ${only.name}` : 'Call or message someone'}</button>
-          <button className="btn line" onClick={() => sendVoice(null)} disabled={!others.length}>Send a voice note</button>
-          <button className="btn line" onClick={() => setOpen('log')} disabled={!others.length}>We were in touch</button>
-          <button className="btn line" onClick={() => setOpen('note')} disabled={!others.length}>{waiting ? 'Finish your note' : 'Leave yourself a note'}</button>
-          {invitee && !request && (
-            <button className="btn line" onClick={() => setOpen('people')}>Send {invitee.name} the seed</button>
+          {invitee && !request ? (
+            <button className="btn main" onClick={() => setOpen('people')}>Send {invitee.name} the seed</button>
+          ) : quiet && others.length > 0 && (
+            <div className="paper" data-testid="start">
+              <h2>{only ? `Say something to ${only.name}` : 'Say something to someone here'}</h2>
+              <p>It doesn’t have to be news. What you had for lunch is enough.</p>
+              <button className="btn main" onClick={() => sendVoice(null)}><Icon name="mic" />Send a voice note</button>
+            </div>
           )}
+
+          {askPush && !called && !confirm && !request && (
+            <ReminderInvite push={push} onOpen={() => { skipped.add('push'); setOpen('reminders'); }} onSkip={() => { skipped.add('push'); redraw((n) => n + 1); }} />
+          )}
+
+          {v.sample && <p className="sample">This is a sample family. You are real; Paatti, Appa and Meena are not.</p>}
+
+          <nav className="tiles" aria-label="More">
+            <button className="tile" onClick={() => setOpen('log')} disabled={!others.length}><strong>We were in touch</strong><span>Tell the plant</span></button>
+            <button className="tile" onClick={() => { setGiveTo(null); setOpen('give'); }} disabled={!others.length}><strong>Leave something</strong><span>Thank you, sorry or a gift</span></button>
+            <button className="tile" onClick={() => setOpen('note')} disabled={!others.length}><strong>{waiting ? 'Finish your note' : 'Note to yourself'}</strong><span>What to ask next time</span></button>
+            <button className="tile" onClick={() => setOpen('streak')} data-testid="streak">
+              <strong>{v.streak.count ? `${rounds(v.streak.count, v.rhythm)} in a row` : 'Start a streak'}</strong>
+              <span>{v.streak.count && !v.streak.safe && !v.streak.held ? (v.streak.daysLeft ? `${v.streak.daysLeft + 1} days left to talk` : 'Ends tonight') : 'Rewards'}</span>
+            </button>
+            <button className="tile" onClick={() => setOpen('dates')} data-testid="dates">
+              <strong>Special days</strong>
+              <span>{v.dates[0] ? `${v.dates[0].name} next` : 'Add a birthday'}</span>
+            </button>
+            <button className="tile" onClick={() => setOpen('reminders')}><strong>Reminders</strong><span>{push.state === 'on' ? 'On for this phone' : 'Off for this phone'}</span></button>
+          </nav>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <button className="link" onClick={() => setOpen('flowers')}>All your flowers ({v.flowers.length})</button>
             <Link className="link" href="/">Your plants</Link>
@@ -240,27 +320,45 @@ export function PlantScreen({ id }: { id: string }) {
             </section>
           )}
         </div>
+        <nav className="dock" aria-label="Stay in touch">
+          <button onClick={() => setOpen('listen')}><Icon name="sound" size={28} />Listen{unheard > 0 && <span className="count" aria-label={`${unheard} new`}>{unheard}</span>}</button>
+          <button onClick={() => setOpen('talk')} disabled={!others.length}><Icon name="mic" size={28} />Talk</button>
+          <button className="call" onClick={() => call()} disabled={!others.length}><Icon name="call" size={28} />Call</button>
+        </nav>
       </section>
 
-      {open === 'call' && <CallSheet people={others} onClose={close} onCalled={(mid) => { setCalled(mid); close(); }} onVoice={sendVoice} />}
+      {open === 'call' && <CallSheet people={others} start={calling.id} ask={calling.ask} onClose={close} onCalled={(mid) => { setCalled(mid); close(); scrollTo({ top: 0 }); }} onVoice={sendVoice} />}
+      {open === 'listen' && <ListenSheet v={v} refresh={refresh} onStory={setStory} onTell={() => setOpen('tell')} onClose={close} />}
+      {open === 'talk' && <TalkSheet people={others} waiting={!!waiting} onClose={close} onPick={(x) => { if (x === 'voice') return sendVoice(null); setGiveTo(null); setOpen(x); }} />}
+      {open === 'tell' && <TellSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
+      {open === 'give' && <GiveSheet v={v} people={others} to={giveTo} onClose={close} refresh={refresh} onSent={(m, to) => { setToast(m); if (to) sendVoice(to); else close(); }} />}
       {open === 'voice' && <VoiceSheet v={v} people={others} to={voiceTo} onClose={close} refresh={refresh} onInvite={() => setOpen('people')}
         onSent={(r, who) => { close(); setToast(r.result === 'grew' ? `Sent to ${who}. One new leaf.` : `Sent to ${who}.`); }} />}
       {open === 'log' && <LogSheet people={others} busy={act.busy} error={act.error} onClose={close} onLog={log} />}
       {open === 'people' && <PeopleSheet v={v} onClose={close} refresh={refresh} />}
       {open === 'flowers' && <FlowersSheet v={v} onClose={close} />}
       {open === 'note' && <NoteSheet v={v} people={others} start={waiting ?? null} onClose={close} refresh={refresh} />}
+      {open === 'streak' && <StreakSheet v={v} onClose={close} />}
+      {open === 'dates' && <DatesSheet v={v} onClose={close} refresh={refresh} />}
+      {open === 'reminders' && <RemindersSheet v={v} push={push} onClose={close} refresh={refresh} />}
+      {opened && <StorySheet key={opened.id} v={v} story={opened} refresh={refresh} onClose={() => setStory(null)}
+        onAsk={(who, question) => call(who, question)} onReply={(who) => { setStory(null); sendVoice(who); }} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
   );
 }
 
-function LivePlant({ v, splash }: { v: PlantView; splash: { kind: Splash; n: number } | null }) {
+function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
+  v: PlantView; heading: number; splash: { kind: Splash; n: number } | null; light?: SceneInput['light'];
+  loudness: { current: ((level: number) => void) | null }; onTouch: (t: Touched) => void;
+}) {
   const who = (id: string) => (id === v.me.id ? 'you' : (v.people.find((p) => p.id === id)?.name ?? 'someone who was here'));
   const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const open = v.flowers.filter((f) => f.open).length;
   const title =
     `${v.name}, ${v.plant.stage}. ${v.people.reduce((s, p) => s + p.leaves, 0)} leaves, ` +
-    `${open} ${open === 1 ? 'flower' : 'flowers'}${v.plant.flowersShown ? '' : ', closed for now'}, ${v.flowers.length - open} in bud.`;
+    `${open} ${open === 1 ? 'flower' : 'flowers'}${v.plant.flowersShown ? '' : ', closed for now'}, ${v.flowers.length - open} in bud.` +
+    (v.stories.length ? ` ${v.stories.length} ${v.stories.length === 1 ? 'story' : 'stories'} hanging as fruit.` : '');
   const describe = (t: Touched) => {
     if (t.kind === 'flower') {
       const f = v.flowers.find((x) => x.id === t.id);
@@ -268,6 +366,10 @@ function LivePlant({ v, splash }: { v: PlantView; splash: { kind: Splash; n: num
       const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${f.day}T00:00:00Z`));
       const [a, b] = f.with === v.me.id ? [f.with, f.by] : [f.by, f.with];
       return `${start(who(a))} and ${who(b)} ${f.special ? 'met' : 'talked'}, ${day}`;
+    }
+    if (t.kind === 'gift') {
+      const g = v.gestures.find((x) => x.id === t.id);
+      return g ? `${start(who(g.from))} ${GIFTS[g.kind].left}` : null;
     }
     if (t.kind === 'thread') return t.id === v.me.id ? 'Your branch' : `${start(who(t.id))}'s branch`;
     return null;
@@ -277,6 +379,13 @@ function LivePlant({ v, splash }: { v: PlantView; splash: { kind: Splash; n: num
       title={title}
       describe={describe}
       splash={splash}
+      onTouch={onTouch}
+      loudness={loudness}
+      light={light}
+      heading={heading}
+      rewards={earned(v.streak.best)}
+      charms={v.stories.map((x) => ({ id: x.id, memberId: x.by }))}
+      gifts={v.gestures.map((x) => ({ id: x.id, kind: x.kind }))}
       stage={v.plant.stage}
       mood={v.plant.mood}
       flowersShown={v.plant.flowersShown}

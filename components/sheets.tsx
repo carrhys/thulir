@@ -1,11 +1,12 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { timeThere } from '@/lib/clock';
 import { hexOf } from '@/lib/colours';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { api, contacts, dialable, emailAddress, phoneContacts, telegramName, useAction, webLink, whatsappName, type Ways } from './client';
-import { FlowerIcon, Recorder, Sheet } from './ui';
+import { FlowerIcon, Icon, Recorder, Sheet } from './ui';
 
 type Person = PlantView['people'][number];
 
@@ -18,7 +19,7 @@ function Who({ people, value, onChange, legend }: { people: Person[]; value: str
         <label key={p.id} className="choice">
           <input type="radio" name="who" checked={value === p.id} onChange={() => onChange(p.id)} />
           <span className="knot" style={{ background: hexOf(p.colour) }} />
-          {p.name}
+          <span>{p.name}{p.clock !== null && <small>{timeThere(p.clock, Date.now()).time}</small>}</span>
         </label>
       ))}
     </fieldset>
@@ -97,14 +98,21 @@ function WaysForm({ person, saved, onSave, onCancel }: { person: Person; saved: 
   );
 }
 
-export function CallSheet({ people, onClose, onCalled, onVoice }: {
+/** "7:10 in the evening", when they share it. */
+const timeFor = (p: Person) => (p.clock === null ? null : timeThere(p.clock, Date.now()));
+
+export function CallSheet({ people, start, ask, onClose, onCalled, onVoice }: {
   people: Person[];
+  start?: string | null;
+  /** Something to ask, kept in view while they choose how to call. */
+  ask?: string;
   onClose: () => void;
   onCalled: (id: string) => void;
   onVoice: (id: string) => void;
 }) {
-  const [who, setWho] = useState(people[0]!.id);
-  const [ways, setWays] = useState(() => contacts.get(people[0]!.id));
+  const [who, setWho] = useState((people.find((p) => p.id === start) ?? people[0]!).id);
+  const [ways, setWays] = useState(() => contacts.get(who));
+  const [asking, setAsking] = useState(ask ?? '');
   const [editing, setEditing] = useState(!anyWay(ways));
   const [copied, setCopied] = useState('');
   const person = people.find((p) => p.id === who)!;
@@ -114,17 +122,21 @@ export function CallSheet({ people, onClose, onCalled, onVoice }: {
     setWays(w);
     setEditing(!anyWay(w));
     setCopied('');
+    setAsking('');
   };
   // Opening an app is not a conversation, so the plant asks afterwards.
   const go = () => setTimeout(() => onCalled(who), 300);
+  const there = timeFor(person);
   const number = dialable(ways.phone);
   const username = whatsappName(ways.whatsapp);
   const telegram = telegramName(ways.telegram);
   const email = emailAddress(ways.email);
   const link = webLink(ways.link);
   return (
-    <Sheet title={people.length > 1 ? 'Call or message' : `Call or message ${person.name}`} onClose={onClose}>
-      <Who people={people} value={who} onChange={choose} legend="Who?" />
+    <Sheet title={people.length > 1 && !asking ? 'Call or message' : `Call or message ${person.name}`} onClose={onClose}>
+      {!asking && <Who people={people} value={who} onChange={choose} legend="Who?" />}
+      {asking && <div><p className="soft">Ask {person.name}</p><p className="ask" data-testid="asking">{asking}</p></div>}
+      {there && <p>It’s <strong>{there.time}</strong> for {person.name}. {there.good ? 'A good time to call.' : 'They may be asleep. A voice note can wait for the morning.'}</p>}
       {editing ? (
         <WaysForm key={who} person={person} saved={ways} onCancel={anyWay(ways) ? () => setEditing(false) : undefined}
           onSave={(w) => { contacts.set(who, w); setWays(w); setEditing(!anyWay(w)); }} />
@@ -199,12 +211,52 @@ export function VoiceSheet({ v, people, to, onClose, onSent, onInvite, refresh }
           <p className="soft">{person.name} hears it the next time they open Thulir. Only the two of you can play it. It is deleted after 30 days, or when either of you deletes it. It does not go to Sarvam.</p>
         </>
       )}
-      {v.voices.length > 0 && (
-        <div>
-          <h3>Voice notes</h3>
-          {v.voices.map((x) => <VoiceNote key={x.id} v={v} note={x} refresh={refresh} />)}
-        </div>
-      )}
+    </Sheet>
+  );
+}
+
+/** Everything that can be heard, in a plain list, for anyone who would rather not hunt for fruit. */
+export function ListenSheet({ v, refresh, onStory, onTell, onClose }: {
+  v: PlantView; refresh: () => Promise<void>; onStory: (id: string) => void; onTell: () => void; onClose: () => void;
+}) {
+  const name = (id: string) => v.people.find((p) => p.id === id)?.name ?? 'someone who was here';
+  const day = (at: number) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' }).format(at);
+  return (
+    <Sheet title="Listen" onClose={onClose}>
+      <section>
+        <h3>Stories</h3>
+        {v.stories.length ? v.stories.map((x) => (
+          <button key={x.id} className="pick" onClick={() => onStory(x.id)}>
+            <Icon name="sound" />
+            <span><strong lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</strong><small>{x.mine ? 'Yours' : name(x.by)}, in {x.language}, {day(x.at)}</small></span>
+            {x.isNew && <span className="badge">New</span>}
+          </button>
+        )) : <p>No stories yet. Tell one in 30 seconds, and it hangs on your branch as a fruit. <button className="link inline" onClick={onTell}>Tell a story</button></p>}
+      </section>
+      <section>
+        <h3>Voice notes</h3>
+        {v.voices.length ? v.voices.map((x) => <VoiceNote key={x.id} v={v} note={x} refresh={refresh} />) : <p>None at the moment. They are kept for 30 days.</p>}
+      </section>
+    </Sheet>
+  );
+}
+
+export type Talk = 'voice' | 'tell' | 'give' | 'note';
+export function TalkSheet({ people, waiting, onPick, onClose }: { people: Person[]; waiting: boolean; onPick: (t: Talk) => void; onClose: () => void }) {
+  const one = people.length === 1 ? people[0]!.name : null;
+  const rows: [Talk, string, string][] = [
+    ['voice', 'Send a voice note', `Up to a minute, for ${one ?? 'one person'} only`],
+    ['tell', 'Tell a story', '30 seconds in your language. They can hear it in English too'],
+    ['give', 'Thank you, sorry or a small gift', `Left beside the plant for ${one ?? 'one person'}`],
+    ['note', waiting ? 'Finish your note to yourself' : 'Leave yourself a note', 'Get one good question for next time'],
+  ];
+  return (
+    <Sheet title="What would you like to say?" onClose={onClose}>
+      <div>
+        {rows.map(([t, title, about]) => (
+          <button key={t} className="pick" onClick={() => onPick(t)}><span><strong>{title}</strong><small>{about}</small></span></button>
+        ))}
+      </div>
     </Sheet>
   );
 }
@@ -283,6 +335,7 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
   const act = useAction();
   const [inviting, setInviting] = useState<Person | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const pref = (body: object) => void act.run(async () => { await api(`plants/${v.id}/prefs`, body); await refresh(); });
   const here = v.people.filter((p) => p.status !== 'left');
   const room = here.length < (v.circle === 'pair' ? 2 : 8) && !v.sample;
 
@@ -290,7 +343,7 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
   if (leaving)
     return (
       <Sheet title={`Leave ${v.name}?`} onClose={() => setLeaving(false)}>
-        <p>The flowers you grew stay, without your name. Your notes and voice notes are deleted. Nobody is told why, and you would need a new seed to come back.</p>
+        <p>The flowers you grew stay, without your name. Your notes, voice notes and stories are deleted. Nobody is told why, and you would need a new seed to come back.</p>
         {here.length === 1 || !here.some((p) => p.id !== v.me.id && p.status === 'active') ? <p><strong>Nobody else has joined, so the plant will be deleted.</strong></p> : null}
         {act.error && <p className="error" role="alert">{act.error}</p>}
         <div className="row">
@@ -324,6 +377,23 @@ export function PeopleSheet({ v, onClose, refresh }: { v: PlantView; onClose: ()
         <input type="checkbox" checked={v.me.paused} disabled={act.busy}
           onChange={(e) => { const paused = e.target.checked; void act.run(async () => { await api(`plants/${v.id}/pause`, { paused }); await refresh(); }); }} />
         <span>Pause my branch<small>Stops the plant's prompts for you. Others are not told.</small></span>
+      </label>
+      <label className="choice">
+        <input type="checkbox" checked={v.me.drama} disabled={act.busy} onChange={(e) => pref({ drama: e.target.checked })} />
+        <span>Dramatic plant<small>When it has been quiet it sulks, cries and faints, only at you. Off, it says a gentle hello.</small></span>
+      </label>
+      <fieldset>
+        <legend>What does the plant speak?</legend>
+        <div className="row two">
+          {([['ta', 'தமிழ் (Tamil)'], ['en', 'English']] as const).map(([t, name]) => (
+            <label key={t} className="choice"><input type="radio" name="tongue" checked={v.me.tongue === t} disabled={act.busy} onChange={() => pref({ tongue: t })} /><span lang={t}>{name}</span></label>
+          ))}
+        </div>
+      </fieldset>
+      <label className="choice">
+        <input type="checkbox" checked={v.me.shareTime} disabled={act.busy}
+          onChange={(e) => { const share = e.target.checked; void act.run(async () => { await api(`plants/${v.id}/clock`, { share, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }); await refresh(); }); }} />
+        <span>Show others my local time<small>So they know when to call. It comes from this phone’s clock. They never see where you are.</small></span>
       </label>
       {act.error && <p className="error" role="alert">{act.error}</p>}
       <button className="link" onClick={() => setLeaving(true)}>Leave this plant</button>

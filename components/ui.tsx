@@ -3,17 +3,19 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { COLOURS } from '@/lib/colours';
 import { FlowerArt, paintedHouse } from './PlantArt';
 
-export function Icon({ name }: { name: 'close' | 'people' | 'back' | 'mic' | 'stop' | 'sound' }) {
+export function Icon({ name, size = 24 }: { name: 'close' | 'people' | 'back' | 'mic' | 'stop' | 'sound' | 'call' | 'clock'; size?: number }) {
   const d = {
     close: 'M6 6l12 12M18 6L6 18',
-    people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.4-4 3-6 6.5-6s6.100 2 6.500 6M16 4.500a3.500 3.500 0 010 6.500M18 14.500c2 .8 3.200 2.600 3.500 5.500',
+    people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.4-4 3-6 6.5-6s6.1 2 6.5 6M16 4.500a3.5 3.5 0 010 6.500M18 14.500c2 .8 3.2 2.6 3.5 5.5',
     back: 'M15 5l-7 7 7 7',
-    mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5.500 11.500a6.500 6.500 0 0013 0M12 18v3',
+    mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5.5 11.500a6.5 6.5 0 0013 0M12 18v3',
+    call: 'M6.5 3.500h3l1.5 4.5-2 1.500a12 12 0 005.5 5.500l1.5-2 4.5 1.500v3a2.5 2.5 0 01-2.7 2.500C10.5 19.5 4.5 13.5 4 6.200A2.5 2.5 0 016.5 3.500z',
+    clock: 'M12 3.500a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 7.500V12l3 2',
     stop: 'M7 7h10v10H7z',
-    sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 010 6M18 6.500a8 8 0 010 11',
+    sound: 'M4 9.500v5h3.500L12 18.500v-13L7.5 9.500zM15.5 9a4 4 0 010 6M18 6.500a8 8 0 010 11',
   }[name];
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill={name === 'stop' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'stop' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} />
     </svg>
   );
@@ -76,7 +78,7 @@ export function ColourPicker({ value, onChange, taken = [] }: { value: string; o
   );
 }
 
-export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; onDone: (audio: Blob) => void; label: string }) {
+export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; onDone: (audio: Blob, seconds: number) => void; label: string }) {
   const [state, setState] = useState<'idle' | 'on'>('idle');
   const [at, setAt] = useState(0);
   const [error, setError] = useState('');
@@ -119,10 +121,11 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
         s.getTracks().forEach((t) => t.stop());
         if (dropped.current) return;
         setState('idle');
-        onDone(new Blob(parts, { type: r.mimeType }));
+        onDone(new Blob(parts, { type: r.mimeType }), (Date.now() - began) / 1000);
       };
       rec.current = r;
       setAt(0);
+      const began = Date.now();
       r.start();
       setState('on');
     } catch {
