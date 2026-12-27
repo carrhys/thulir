@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { InviteView } from '@/lib/service';
 import { api, useAction, useLive } from './client';
+import { Guide } from './Guide';
 import { HearPage } from './HearPage';
 import { LanguagePicker } from './LanguagePicker';
 import { useWords } from './language';
@@ -53,6 +54,7 @@ export function Seed({ token }: { token: string }) {
         <div className="stack">
           {error && !v && <p className="error" role="alert">{error.message}</p>}
           {v?.state === 'open' && <HearPage page="invitation" />}
+          {(v?.state === 'open' || v?.state === 'waiting') && <details className="how" open={v.state === 'waiting'}><summary>{t('How to use Thulir')}</summary><Guide /></details>}
           {v?.state === 'open' && (
             <form
               className="paper"

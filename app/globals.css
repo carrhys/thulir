@@ -458,8 +458,19 @@ h3 .badge::after { content: ')'; }
 .try { display: grid; gap: 8px; min-height: 8.4em; align-content: start; animation: appear .35s both; }
 .try h2:focus { outline: none; }
 summary small { display: block; font-weight: 400; font-size: .95rem; padding-left: 1.1em; }
+.guide { list-style: none; padding: 0; margin: 4px 0; counter-reset: step; display: grid; gap: 16px; }
+.guide li { counter-increment: step; position: relative; padding-left: 46px; line-height: 1.45; }
+.guide li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--leaf); color: var(--on-leaf); font-weight: 700; }
+.guide strong { display: block; font-size: 1.1rem; }
+.how summary { min-height: 48px; display: list-item; align-content: center; font-weight: 600; cursor: pointer; }
 .keys { list-style: none; padding: 0; display: grid; gap: 12px; margin: 4px 0; }
 .keys li { display: flex; align-items: center; gap: 14px; line-height: 1.35; }
 .keys strong { display: block; font-size: 1.1rem; }
 .key { flex: none; width: 56px; height: 56px; border-radius: var(--radius); display: grid; place-items: center; background: var(--sunk); }
 [data-key='call'] .key { background: var(--leaf); color: var(--on-leaf); }
+
+@media (max-width: 350px) {
+  :lang(ta) .dock .call svg { display: none; }
+  :lang(ta) .dock button { font-size: .8rem; }
+  :lang(ta) .dock .call { font-size: 1rem; }
+}

@@ -1,0 +1,43 @@
+import type { Words } from './index';
+
+/** How to use Thulir, which can be opened at any time, and telling a first story. */
+export const guide = {
+  'How to use Thulir': { ta: 'துளிரை எப்படிப் பயன்படுத்துறது', hi: 'तुलिर कैसे इस्तेमाल करें' },
+  'Thulir is a plant you share with someone you love. It grows when the two of you stay in touch.': { ta: 'துளிர், நீங்களும் உங்களுக்குப் பிடிச்சவங்களும் சேர்ந்து வளர்க்கிற ஒரு செடி. நீங்க ரெண்டு பேரும் பேசப் பேச அது வளரும்.', hi: 'तुलिर एक पौधा है, जिसे आप अपने किसी प्यारे के साथ मिलकर उगाते हैं। आप दोनों बात करते रहें, तो यह बढ़ता है।' },
+  'Call the way you always do': { ta: 'எப்பவும் போல கூப்பிடுங்க', hi: 'जैसे हमेशा करते हैं, वैसे फ़ोन कीजिए' },
+  'By phone, WhatsApp or any other app. The green Call button opens it for you.': { ta: 'ஃபோன், வாட்ஸ்அப், எதுல வேணும்னாலும். பச்சை நிற “கூப்பிடுங்க” பட்டன் அதைத் திறக்கும்.', hi: 'फ़ोन, वॉट्सऐप या किसी भी ऐप से। हरा “फ़ोन” बटन उसे खोल देता है।' },
+  'Tell the plant': { ta: 'செடிகிட்ட சொல்லுங்க', hi: 'पौधे को बताइए' },
+  'Press “We were in touch”. New leaves and a bud appear.': { ta: '“நாங்க தொடர்புல இருந்தோம்” பட்டனைத் தட்டுங்க. புது இலையும் ஒரு மொட்டும் வரும்.', hi: '“हमारी बात हुई” दबाइए। नई पत्तियाँ और एक कली आ जाती है।' },
+  'The other person says yes': { ta: 'அவங்களும் ஆமான்னு சொல்லுவாங்க', hi: 'दूसरा व्यक्ति हाँ कहता है' },
+  'Then the bud opens, in both your colours.': { ta: 'அப்போ மொட்டு விரியும், உங்க ரெண்டு பேர் நிறத்துலயும்.', hi: 'तब कली खिलती है, आप दोनों के रंगों में।' },
+  'In between, send your voice': { ta: 'நடுவுல உங்க குரலை அனுப்புங்க', hi: 'बीच-बीच में अपनी आवाज़ भेजिए' },
+  'Press Talk to record a message or a short story. Press Listen to hear theirs.': { ta: '“பேசுங்க” தட்டி ஒரு செய்தியோ சின்னக் கதையோ சொல்லுங்க. அவங்க அனுப்பினதைக் கேட்க “கேளுங்க” தட்டுங்க.', hi: 'संदेश या छोटी कहानी के लिए “बोलिए” दबाइए। उनकी आवाज़ सुनने के लिए “सुनिए” दबाइए।' },
+  'If life gets busy, the plant only falls asleep. One conversation wakes it.': { ta: 'வேலை அதிகமா இருந்தா செடி தூங்கும், அவ்வளவுதான். ஒரு தடவை பேசினா முழிச்சுக்கும்.', hi: 'व्यस्त हो जाएँ, तो पौधा बस सो जाता है। एक बातचीत उसे जगा देती है।' },
+  'Hear how it works': { ta: 'எப்படின்னு கேளுங்க', hi: 'सुनिए, यह कैसे चलता है' },
+  'This could not be read aloud just now. The words are below.': { ta: 'இப்போ இதை வாசிக்க முடியல. கீழ எழுதியிருக்கு.', hi: 'अभी इसे पढ़कर नहीं सुनाया जा सका। नीचे लिखा है।' },
+
+  // Telling a story
+  'Who can hear your story?': { ta: 'உங்க கதையை யார் கேட்கலாம்?', hi: 'आपकी कहानी कौन सुन सकता है?' },
+  'Choose people': { ta: 'ஆட்களைத் தேர்ந்தெடுங்க', hi: 'लोग चुनिए' },
+  'Can open it after joining': { ta: 'சேர்ந்ததுக்கு அப்புறம் திறக்கலாம்', hi: 'जुड़ने के बाद खोल सकते हैं' },
+  'Nobody else in {plant} will know there is a story.': { ta: '{plant}: வேற யாருக்கும் இந்தக் கதை இருக்குன்னே தெரியாது.', hi: '{plant} में और किसी को पता नहीं चलेगा कि कोई कहानी है।' },
+  'Tell {name}': { ta: '{name}கிட்ட சொல்லுங்க', hi: '{name} को सुनाइए' },
+  'Choose someone': { ta: 'யாரையாவது தேர்ந்தெடுங்க', hi: 'किसी को चुनिए' },
+  'Tell {name} a story': { ta: '{name}கிட்ட ஒரு கதை சொல்லுங்க', hi: '{name} को एक कहानी सुनाइए' },
+  'Something small is best: a smell, a street, a day that went wrong. Use your own language. They will hear your voice, and can hear it in English too.': { ta: 'சின்ன விஷயமே போதும்: ஒரு வாசனை, ஒரு தெரு, சொதப்பலான ஒரு நாள். உங்க மொழியிலயே பேசுங்க. உங்க குரலைக் கேட்பாங்க. இங்கிலீஷ்லயும் கேட்கலாம்.', hi: 'छोटी-सी बात सबसे अच्छी: कोई ख़ुशबू, कोई गली, कोई गड़बड़ वाला दिन। अपनी भाषा में बोलिए। वे आपकी आवाज़ सुनेंगे, और अंग्रेज़ी में भी सुन सकते हैं।' },
+  'Start recording': { ta: 'பேச இங்க தட்டுங்க', hi: 'बोलने के लिए यहाँ दबाइए' },
+  'Your story': { ta: 'உங்க கதை', hi: 'आपकी कहानी' },
+  'Your recording is safe. Try again, or type the words yourself.': { ta: 'உங்க பதிவு பத்திரமா இருக்கு. மறுபடியும் முயற்சி பண்ணுங்க, இல்லன்னா நீங்களே எழுதுங்க.', hi: 'आपकी रिकॉर्डिंग सुरक्षित है। फिर कोशिश कीजिए, या ख़ुद लिख दीजिए।' },
+  'Writing it out': { ta: 'எழுதிட்டு இருக்கு', hi: 'लिखा जा रहा है' },
+  'Try again': { ta: 'மறுபடியும் முயற்சி பண்ணுங்க', hi: 'फिर कोशिश कीजिए' },
+  'Use this one': { ta: 'இதையே வெச்சுக்கலாம்', hi: 'यही ठीक है' },
+  'Type the words': { ta: 'நீங்களே எழுதுங்க', hi: 'ख़ुद लिखिए' },
+  'Share without the words': { ta: 'எழுத்து இல்லாமலே அனுப்புங்க', hi: 'बिना लिखे ही भेजिए' },
+  'Sarvam turns your story into text and translates it. It may keep the recording and use it to improve its AI. Share only what you’re happy with. Thulir keeps your story until you remove it.': { ta: 'Sarvam உங்க கதையை எழுதி, மொழிபெயர்க்கும். பதிவை வெச்சுக்கிட்டு அவங்க AI-யை மேம்படுத்தப் பயன்படுத்தலாம். உங்களுக்குச் சரின்னு படுறதை மட்டும் சொல்லுங்க. நீங்க நீக்குற வரைக்கும் துளிர் உங்க கதையை வெச்சிருக்கும்.', hi: 'Sarvam आपकी कहानी को लिखता और अनुवाद करता है। वह रिकॉर्डिंग रख सकता है और अपने AI को बेहतर बनाने में इस्तेमाल कर सकता है। वही बताइए जो साझा करने में ठीक लगे। आपके हटाने तक तुलिर कहानी रखता है।' },
+  'Is this what you said?': { ta: 'நீங்க சொன்னது இதுதானா?', hi: 'क्या आपने यही कहा?' },
+  'This test version cannot write out your voice, so type what you said.': { ta: 'இந்த சோதனைப் பதிப்புல உங்க குரலை எழுத முடியாது. நீங்க சொன்னதை எழுதுங்க.', hi: 'यह जाँच वाला संस्करण आपकी आवाज़ को लिख नहीं सकता। जो कहा, वह लिख दीजिए।' },
+  'Check the names, and words like Thatha or Akka. The translation is made from this.': { ta: 'பேர்களையும், தாத்தா, அக்கா மாதிரி சொற்களையும் சரி பாருங்க. இதை வெச்சுத்தான் மொழிபெயர்ப்பு.', hi: 'नाम, और दादी या भैया जैसे शब्द देख लीजिए। अनुवाद इसी से बनता है।' },
+  'Hanging it on your branch': { ta: 'உங்க கிளையில மாட்டுது', hi: 'आपकी डाली पर लग रही है' },
+  'Share with {name}': { ta: '{name}கூட பகிருங்க', hi: '{name} के साथ साझा कीजिए' },
+  'Your story is on your branch. Only {name} can hear it.': { ta: 'உங்க கதை உங்க கிளையில இருக்கு. {name} மட்டும்தான் கேட்க முடியும்.', hi: 'आपकी कहानी आपकी डाली पर है। सिर्फ़ {name} सुन सकते हैं।' },
+} satisfies Words;

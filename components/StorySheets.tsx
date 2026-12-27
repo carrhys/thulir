@@ -4,6 +4,7 @@ import { hexOf, paint } from '@/lib/colours';
 import type { PlantView } from '@/lib/service';
 import type { OpenStory, StoryVersion } from '@/lib/stories';
 import { api, useAction } from './client';
+import { useWords } from './language';
 import { Player } from './Player';
 import { Icon, Recorder, Sheet } from './ui';
 
@@ -15,14 +16,15 @@ export const listNames = (names: string[]) => (names.length < 2 ? (names[0] ?? '
 
 /** Ticks the people a story or letter is for. */
 export function Hearers({ people, value, onChange }: { people: Person[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const { t } = useWords();
   return (
     <fieldset>
-      <legend className="vh">Choose people</legend>
+      <legend className="vh">{t('Choose people')}</legend>
       {people.map((p) => (
         <label key={p.id} className="choice">
           <input type="checkbox" checked={value.includes(p.id)} onChange={(e) => onChange(e.target.checked ? [...value, p.id] : value.filter((x) => x !== p.id))} />
           <span className="knot" style={{ background: hexOf(p.colour) }} />
-          <span>{p.name}{p.status === 'invited' && <small>Can open it after joining</small>}</span>
+          <span>{p.name}{p.status === 'invited' && <small>{t('Can open it after joining')}</small>}</span>
         </label>
       ))}
     </fieldset>
@@ -33,6 +35,7 @@ export function TellSheet({ v, people, onClose, onDone, refresh }: {
   v: PlantView; people: Person[]; onClose: () => void; onDone: (message: string) => void; refresh: () => Promise<void>;
 }) {
   const act = useAction();
+  const { t } = useWords();
   // With one other person there is nothing to choose. In a family, nobody is ticked for them.
   const [hearers, setHearers] = useState<string[]>(people.length === 1 ? [people[0]!.id] : []);
   const [chosen, setChosen] = useState(false);
@@ -50,63 +53,63 @@ export function TellSheet({ v, people, onClose, onDone, refresh }: {
       if (draft?.language) f.set('language', draft.language);
       await api(`plants/${v.id}/stories`, f);
       await refresh();
-      onDone(`Your story is on your branch. Only ${names} can hear it.`);
+      onDone(t('Your story is on your branch. Only {name} can hear it.', { name: names }));
     });
   const writeOut = () =>
     act.run(async () => {
       const f = new FormData();
       f.set('audio', voice!.blob, 'story');
-      const t = await api<{ transcript: string; language: string; sample: boolean }>(`plants/${v.id}/transcribe`, f);
-      setDraft({ text: t.transcript, language: t.language, sample: t.sample });
+      const out = await api<{ transcript: string; language: string; sample: boolean }>(`plants/${v.id}/transcribe`, f);
+      // Example words would look like a recording gone wrong.
+      setDraft({ text: out.sample ? '' : out.transcript, language: out.sample ? '' : out.language, sample: out.sample });
     });
 
   if (!chosen && people.length > 1)
     return (
-      <Sheet title="Who can hear your story?" onClose={onClose}>
+      <Sheet title={t('Who can hear your story?')} onClose={onClose}>
         <Hearers people={people} value={hearers} onChange={setHearers} />
-        <p className="soft">Nobody else in {v.name} will know there is a story.</p>
-        <button className="btn main" disabled={!hearers.length} onClick={() => setChosen(true)}>{hearers.length ? `Tell ${names}` : 'Choose someone'}</button>
+        <p className="soft">{t('Nobody else in {plant} will know there is a story.', { plant: v.name })}</p>
+        <button className="btn main" disabled={!hearers.length} onClick={() => setChosen(true)}>{hearers.length ? t('Tell {name}', { name: names }) : t('Choose someone')}</button>
       </Sheet>
     );
   if (draft)
     return (
-      <Sheet title="Is this what you said?" onClose={onClose} unsent>
+      <Sheet title={t('Is this what you said?')} onClose={onClose} unsent>
         <form className="sheet" onSubmit={(e) => { e.preventDefault(); void save(draft.text); }}>
-          {draft.sample && <p className="sample">Sample mode. These are example words, not your recording. Type what you said.</p>}
-          <label className="field"><span>Your story</span>
+          {draft.sample && <p className="sample">{t('This test version cannot write out your voice, so type what you said.')}</p>}
+          <label className="field"><span>{t('Your story')}</span>
             <textarea required maxLength={1500} rows={7} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label>
-          <p className="soft">Check the names, and words like Thatha or Akka. The translation is made from this.</p>
+          <p className="soft">{t('Check the names, and words like Thatha or Akka. The translation is made from this.')}</p>
           {act.error && <p className="error" role="alert">{act.error}</p>}
-          <button className="btn main" disabled={act.busy}>{act.busy ? 'Hanging it on your branch' : `Share with ${names}`}</button>
-          <button type="button" className="link" onClick={() => { setDraft(null); setVoice(null); }}>Record it again</button>
+          <button className="btn main" disabled={act.busy}>{act.busy ? t('Hanging it on your branch') : t('Share with {name}', { name: names })}</button>
+          <button type="button" className="link" onClick={() => { setDraft(null); setVoice(null); }}>{t('Record it again')}</button>
         </form>
       </Sheet>
     );
   return (
-    <Sheet title={`Tell ${names} a story`} onClose={onClose} unsent={!!voice}>
+    <Sheet title={t('Tell {name} a story', { name: names })} onClose={onClose} unsent={!!voice}>
       {voice ? (
         <>
-          <Player src={voice.url} seconds={voice.seconds} label="Your story" colour={hexOf(v.people.find((p) => p.id === v.me.id)!.colour)} />
+          <Player src={voice.url} seconds={voice.seconds} label={t('Your story')} colour={hexOf(v.people.find((p) => p.id === v.me.id)!.colour)} />
           {act.error && (
             <>
               <p className="error" role="alert">{act.error}</p>
-              <p>Your recording is safe. Try again, or type the words yourself.</p>
+              <p>{t('Your recording is safe. Try again, or type the words yourself.')}</p>
             </>
           )}
-          <button className="btn main" disabled={act.busy} onClick={writeOut}>{act.busy ? 'Writing it out' : act.error ? 'Try again' : 'Use this one'}</button>
-          {act.error && <button className="btn line" onClick={() => { act.setError(''); setDraft({ text: '', language: '', sample: false }); }}>Type the words</button>}
-          {act.error && <button className="btn line" disabled={act.busy} onClick={() => save('')}>Share without the words</button>}
-          <button className="link" disabled={act.busy} onClick={() => { act.setError(''); setVoice(null); }}>Record it again</button>
+          <button className="btn main" disabled={act.busy} onClick={writeOut}>{t(act.busy ? 'Writing it out' : act.error ? 'Try again' : 'Use this one')}</button>
+          {act.error && <button className="btn line" onClick={() => { act.setError(''); setDraft({ text: '', language: '', sample: false }); }}>{t('Type the words')}</button>}
+          {act.error && <button className="btn line" disabled={act.busy} onClick={() => save('')}>{t('Share without the words')}</button>}
+          <button className="link" disabled={act.busy} onClick={() => { act.setError(''); setVoice(null); }}>{t('Record it again')}</button>
         </>
       ) : (
         <>
-          <p>Something small is best: a smell, a street, a day that went wrong. Use your own language. They will hear your voice, and can hear it in English too.</p>
-          <Recorder seconds={SECONDS} label="Start recording" onDone={(blob, seconds) => setVoice({ blob, seconds, url: URL.createObjectURL(blob) })} />
+          <p>{t('Something small is best: a smell, a street, a day that went wrong. Use your own language. They will hear your voice, and can hear it in English too.')}</p>
+          <Recorder seconds={SECONDS} label={t('Start recording')} onDone={(blob, seconds) => setVoice({ blob, seconds, url: URL.createObjectURL(blob) })} />
         </>
       )}
       <p className="soft">
-        Sarvam turns your story into text and translates it. It may keep the recording and use it to improve its AI. Share only what you’re happy with.
-        Thulir keeps your story until you remove it.
+        {t('Sarvam turns your story into text and translates it. It may keep the recording and use it to improve its AI. Share only what you’re happy with. Thulir keeps your story until you remove it.')}
       </p>
     </Sheet>
   );

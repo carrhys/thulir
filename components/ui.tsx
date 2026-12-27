@@ -147,6 +147,35 @@ function listenTo(stream: MediaStream) {
   }
 }
 
+/** Sarvam writes out 30 seconds at most, and a recorder runs on a little after it is told to stop. */
+const SPARE = 1;
+
+/** What went wrong, in words that say what to do. A call in progress takes the microphone on most phones. */
+function whyNoMic(e: unknown) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
+    return 'This browser cannot record. Open Thulir in Chrome or Safari.' as const;
+  const name = e instanceof Error || e instanceof DOMException ? e.name : '';
+  return name === 'NotAllowedError' || name === 'SecurityError'
+    ? 'The microphone is blocked for this page. Tap the icon beside the web address, allow the microphone, and try again.' as const
+    : 'The microphone could not start. If you are on a call, end it first. Then try again.' as const;
+}
+
+/** AAC first: every phone can play it, and the listener may have a different one. A phone can claim a kind it then fails to make. */
+function startRecorder(stream: MediaStream) {
+  const kinds = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].filter((k) => MediaRecorder.isTypeSupported(k));
+  let last: unknown;
+  for (const mimeType of [...kinds, undefined]) {
+    try {
+      const r = new MediaRecorder(stream, { ...(mimeType && { mimeType }), audioBitsPerSecond: 48_000 });
+      r.start();
+      return r;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
+
 export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; onDone: (audio: Blob, seconds: number) => void; label: string }) {
   const { t } = useWords();
   const [state, setState] = useState<'idle' | 'on'>('idle');
@@ -185,39 +214,45 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
       setAt(s);
       const now = meter.current?.read() ?? 0;
       setLevels((l) => [...l.slice(1 - COLUMNS), now]);
-      if (s >= seconds) rec.current?.stop();
+      if (s >= seconds - SPARE) finish();
     }, 100);
-    return () => clearInterval(timer);
+    // Behind another app the clock slows down and the recording would run past its end. Keep what was said.
+    const away = () => document.hidden && finish();
+    document.addEventListener('visibilitychange', away);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', away); };
   }, [state, seconds]);
 
+  const finish = () => { if (rec.current?.state === 'recording') rec.current.stop(); };
   const begin = async () => {
     setError('');
+    let s: MediaStream | undefined;
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (dropped.current) return s.getTracks().forEach((t) => t.stop());
+      s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (dropped.current) return s.getTracks().forEach((track) => track.stop());
       stream.current = s;
-      // AAC first: every phone can play it, and the listener may have a different one.
-      const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t));
-      const r = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 });
+      const r = startRecorder(s);
+      const began = Date.now();
       const parts: Blob[] = [];
-      r.ondataavailable = (e) => parts.push(e.data);
+      let broke = false;
+      r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+      r.onerror = () => { broke = true; if (r.state === 'recording') r.stop(); };
       r.onstop = () => {
-        s.getTracks().forEach((t) => t.stop());
+        stream.current?.getTracks().forEach((track) => track.stop());
         meter.current?.close();
         meter.current = null;
         if (dropped.current) return;
         setState('idle');
-        onDone(new Blob(parts, { type: r.mimeType }), (Date.now() - began) / 1000);
+        if (!parts.length) return setError(t(broke ? 'The microphone could not start. If you are on a call, end it first. Then try again.' : 'Nothing was recorded. Try again, and speak close to the phone.'));
+        onDone(new Blob(parts, { type: r.mimeType || parts[0]!.type }), (Date.now() - began) / 1000);
       };
       rec.current = r;
       setAt(0);
       setLevels([]);
       meter.current = listenTo(s);
-      const began = Date.now();
-      r.start();
       setState('on');
-    } catch {
-      setError(t('The microphone is off for this page. Allow it in your browser settings, or type instead.'));
+    } catch (e) {
+      s?.getTracks().forEach((track) => track.stop());
+      setError(t(whyNoMic(e)));
     }
   };
 
@@ -229,7 +264,7 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
         </svg>
       )}
       <span role="status">{state === 'on' ? t('{n} seconds left', { n: Math.max(0, Math.ceil(seconds - at)) }) : label}</span>
-      <button type="button" className="record" onClick={() => (state === 'on' ? rec.current?.stop() : void begin())} aria-label={state === 'on' ? t('Stop recording') : label}>
+      <button type="button" className="record" onClick={() => (state === 'on' ? finish() : void begin())} aria-label={state === 'on' ? t('Stop recording') : label}>
         <Icon name={state === 'on' ? 'stop' : 'mic'} size={34} />
       </button>
       {error && <p className="error" role="alert">{error}</p>}

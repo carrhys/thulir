@@ -12,6 +12,7 @@ import { api, pendingCall, skipped, useAction, useLive } from './client';
 import { FirstVisit, SendSeed } from './FirstVisit';
 import { useWords } from './language';
 import { DatesSheet, SoonCard } from './Dates';
+import { GuideSheet } from './Guide';
 import { GiftCard, GIFTS, GiveSheet } from './GestureSheets';
 import { NoteSheet, readAloud } from './NoteSheet';
 import { PlantStage } from './PlantStage';
@@ -27,7 +28,7 @@ import { Icon } from './ui';
 import { usePlantVoice } from './usePlantVoice';
 import { usePush } from './usePush';
 
-type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'letter' | 'give' | 'streak' | 'dates' | 'reminders' | 'place';
+type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'letter' | 'give' | 'streak' | 'dates' | 'reminders' | 'place' | 'guide';
 
 export function PlantScreen({ id }: { id: string }) {
   const { data: v, error, refresh } = useLive<PlantView>(`plants/${id}`);
@@ -178,6 +179,7 @@ export function PlantScreen({ id }: { id: string }) {
         <div className="wall-head">
           <h1>{v.name}</h1>
           <button className="round speak" onClick={() => voice.speak(say)} aria-label={t(voice.speaking ? 'Stop the plant' : 'Hear the plant')}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
+          <button className="round" onClick={() => setOpen('guide')} aria-label={t('How to use Thulir')}><Icon name="help" /></button>
           <button className="round" onClick={() => setOpen('people')} aria-label={t('People and settings')}><Icon name="people" /></button>
         </div>
         <div className="says" ref={bubble}>
@@ -198,7 +200,7 @@ export function PlantScreen({ id }: { id: string }) {
             <p className="there" data-testid="there"><strong>{t('{time} for {name}', { time: time(there.time), name: near!.name! })}</strong> <span>{t(there.good ? 'A good time to call.' : 'A voice note can wait for the morning.')}</span></p>
           )}
 
-          {newHere && <FirstVisit onDone={() => { skipped.add(`welcome:${id}`); voice.stop(); redraw((n) => n + 1); }} />}
+          {newHere && <FirstVisit onGuide={() => setOpen('guide')} onDone={() => { skipped.add(`welcome:${id}`); voice.stop(); redraw((n) => n + 1); }} />}
 
           {request && (
             <div className="paper" data-testid="request">
@@ -352,6 +354,7 @@ export function PlantScreen({ id }: { id: string }) {
       {open === 'call' && <CallSheet people={others} start={calling.id} ask={calling.ask} onClose={close} onCalled={(mid) => { setCalled(mid); close(); scrollTo({ top: 0 }); }} onVoice={sendVoice} />}
       {open === 'listen' && <ListenSheet v={v} refresh={refresh} onStory={setStory} onTell={() => setOpen('tell')} onClose={close} />}
       {open === 'talk' && <TalkSheet people={others} waiting={!!waiting} onClose={close} onPick={(x) => { if (x === 'voice') return sendVoice(null); setGiveTo(null); setOpen(x); }} />}
+      {open === 'guide' && <GuideSheet onClose={close} />}
       {open === 'tell' && <TellSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
       {open === 'letter' && <LetterSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
       {open === 'give' && <GiveSheet v={v} people={others} to={giveTo} onClose={close} refresh={refresh} onSent={(m, to) => { setToast(m); if (to) sendVoice(to); else close(); }} />}

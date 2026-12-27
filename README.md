@@ -47,10 +47,11 @@ The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and fl
 
 ## Languages on screen
 
-People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. The invitation, the introduction, and everything needed in the first weeks (the cards on the plant, Listen, Talk, Call, and telling the plant) are in all three. Telling a story, letters, notes, gifts, special days, streaks and reminders are still in English.
+People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. The invitation, the introduction, and everything needed in the first weeks (the cards on the plant, Listen, Talk, Call, and telling the plant), recording a story, and the guide are in all three. Opening a story, letters, notes, gifts, special days, streaks and reminders are still in English.
 
 ## The first visit
 
+- **How to use Thulir.** The question mark on the plant's page opens a four-step guide at any time, which can also be read aloud. It is on the invitation too.
 - **Opening.** The floor's kolam draws itself in one unbroken line while the app loads, then lies down on the plant's floor. It is part of the first page the server sends, leaves as soon as the page is ready, and is not shown again while moving around the app.
 - **Trying the plant.** A new visitor picks someone they have been meaning to call and grows a pretend plant with them in five taps, on the same 3D plant and rules as the real one. The form that follows already has that person's name, which stays on the phone.
 - **Hearing the invitation.** Someone who finds reading hard can have the page explained aloud in their language. **Bulbul** says it once and the recording is kept. If Sarvam cannot be reached, the phone's own voice says it.

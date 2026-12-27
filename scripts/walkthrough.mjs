@@ -95,6 +95,8 @@ await tap(appa, 'Stop recording');
 await tap(appa, 'Use this one');
 await appa.getByRole('heading', { name: 'Is this what you said?' }).waitFor();
 console.log('written out:', await appa.getByLabel('Your story').inputValue());
+// Without a Sarvam key nothing is written out, so the storyteller types it.
+if (!(await appa.getByLabel('Your story').inputValue())) await appa.getByLabel('Your story').fill('ஆத்தங்கரையில மாம்பழம் சாப்பிட்டோம்.');
 await snap(appa, 'story-words');
 await tap(appa, 'Share with Kavi');
 await appa.getByText('Only Kavi can hear it').waitFor();

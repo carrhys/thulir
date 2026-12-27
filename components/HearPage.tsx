@@ -43,8 +43,8 @@ export function HearPage({ page }: { page: keyof typeof SPOKEN }) {
   };
   return (
     <>
-      <button type="button" className="btn line" onClick={on ? stop : start}><Icon name={on ? 'stop' : 'sound'} />{t(on ? 'Stop' : 'Hear what this is')}</button>
-      {failed && <p className="error" role="alert">{t('This could not be read aloud. Ask the person who sent it to help.')}</p>}
+      <button type="button" className="btn line" onClick={on ? stop : start}><Icon name={on ? 'stop' : 'sound'} />{t(on ? 'Stop' : page === 'guide' ? 'Hear how it works' : 'Hear what this is')}</button>
+      {failed && <p className="error" role="alert">{t(page === 'guide' ? 'This could not be read aloud just now. The words are below.' : 'This could not be read aloud. Ask the person who sent it to help.')}</p>}
     </>
   );
 }

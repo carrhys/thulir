@@ -92,7 +92,10 @@ export const firstWeek = {
   'Sending': { ta: 'போயிட்டு இருக்கு', hi: 'भेजा जा रहा है' },
   'Record it again': { ta: 'மறுபடியும் பேசுங்க', hi: 'फिर से बोलिए' },
   '{name} hears it the next time they open Thulir. Only the two of you can play it. It is deleted after 30 days, or when either of you deletes it. It does not go to Sarvam.': { ta: '{name} அடுத்த தடவை துளிரைத் திறக்கும்போது கேட்பாங்க. உங்க ரெண்டு பேரால மட்டும்தான் இதைக் கேட்க முடியும். 30 நாள்ல, இல்லன்னா ஒருத்தர் அழிச்சதும், இது போயிடும். இது Sarvam-க்குப் போகாது.', hi: '{name} अगली बार तुलिर खोलने पर इसे सुनेंगे। सिर्फ़ आप दोनों इसे सुन सकते हैं। 30 दिन बाद, या किसी एक के मिटाने पर, यह हट जाता है। यह Sarvam को नहीं भेजा जाता।' },
-  'The microphone is off for this page. Allow it in your browser settings, or type instead.': { ta: 'இந்தப் பக்கத்துக்கு மைக் அனுமதி இல்ல. பிரவுசர் செட்டிங்ஸ்ல அனுமதி குடுங்க, இல்லன்னா டைப் பண்ணுங்க.', hi: 'इस पेज के लिए माइक बंद है। ब्राउज़र की सेटिंग में अनुमति दीजिए, या लिखकर बताइए।' },
+  'This browser cannot record. Open Thulir in Chrome or Safari.': { ta: 'இந்த பிரவுசர்ல பதிவு பண்ண முடியாது. துளிரை Chrome இல்லன்னா Safari-ல திறங்க.', hi: 'इस ब्राउज़र में रिकॉर्डिंग नहीं होती। तुलिर को Chrome या Safari में खोलिए।' },
+  'The microphone is blocked for this page. Tap the icon beside the web address, allow the microphone, and try again.': { ta: 'இந்தப் பக்கத்துக்கு மைக் அனுமதி இல்ல. மேல வெப் முகவரி பக்கத்துல இருக்கிற ஐகானைத் தட்டி, மைக்கை அனுமதிச்சு, மறுபடியும் முயற்சி பண்ணுங்க.', hi: 'इस पेज के लिए माइक बंद है। ऊपर वेब पते के पास वाले आइकन को दबाइए, माइक चालू कीजिए, और फिर कोशिश कीजिए।' },
+  'The microphone could not start. If you are on a call, end it first. Then try again.': { ta: 'மைக் ஆரம்பிக்க முடியல. ஃபோன்ல பேசிட்டு இருந்தா, அதை முடிச்சுட்டு மறுபடியும் முயற்சி பண்ணுங்க.', hi: 'माइक चालू नहीं हुआ। अगर फ़ोन पर बात चल रही है, तो पहले उसे ख़त्म कीजिए। फिर कोशिश कीजिए।' },
+  'Nothing was recorded. Try again, and speak close to the phone.': { ta: 'எதுவும் பதிவாகல. ஃபோன் பக்கத்துல வந்து மறுபடியும் பேசுங்க.', hi: 'कुछ रिकॉर्ड नहीं हुआ। फ़ोन के पास आकर फिर से बोलिए।' },
 
   // Listening
   'Stories and letters': { ta: 'கதைகளும் கடிதங்களும்', hi: 'कहानियाँ और चिट्ठियाँ' },

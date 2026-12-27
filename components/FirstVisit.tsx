@@ -4,7 +4,7 @@ import { LanguagePicker } from './LanguagePicker';
 import { Icon } from './ui';
 
 /** For someone who has just joined, often a parent: what the three buttons are for. The plant says hello above it. */
-export function FirstVisit({ onDone }: { onDone: () => void }) {
+export function FirstVisit({ onDone, onGuide }: { onDone: () => void; onGuide: () => void }) {
   const { t } = useWords();
   return (
     <div className="paper first" data-testid="welcome">
@@ -16,6 +16,7 @@ export function FirstVisit({ onDone }: { onDone: () => void }) {
         ))}
       </ul>
       <button className="btn main" onClick={onDone}>{t('Got it')}</button>
+      <button className="link" onClick={onGuide}>{t('How to use Thulir')}</button>
     </div>
   );
 }
