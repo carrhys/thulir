@@ -739,7 +739,7 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     demo: plant.demo
       ? { today, quietDays: state.quietDays, held: state.held, frozen: state.frozen, movedDays: Math.round(plant.demo_offset / DAY) }
       : null,
-    sarvam: { live: sarvam.sarvamIsLive(), checked: process.env.SARVAM_PRIVACY_CHECKED === 'true' },
+    sarvam: { live: sarvam.sarvamIsLive() },
   };
 }
 export type PlantView = Awaited<ReturnType<typeof viewPlant>>;

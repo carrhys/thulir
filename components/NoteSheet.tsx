@@ -70,9 +70,9 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
             )}
             <p>What did {person} say that you want to remember? In about 20 seconds, in any language you like. You will get one good question for next time.</p>
             {v.sarvam.live ? (
-              <p className={v.sarvam.checked ? 'soft' : 'sample'}>
-                {v.sarvam.checked ? '' : 'Use test notes only for now. How long Sarvam keeps them has not been checked yet. '}
-                Your recording goes to Sarvam to be written out. Thulir does not keep the audio.
+              <p className="soft">
+                Sarvam turns your note into text and suggests the question. It may keep the recording and use it to improve its AI. Share only what you’re happy with.
+                Thulir does not keep the audio.
               </p>
             ) : (
               <p className="sample">Sample mode. Sarvam is not connected, so a recording comes back as an example note, not your own words.</p>

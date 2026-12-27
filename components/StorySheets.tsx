@@ -96,9 +96,9 @@ export function TellSheet({ v, people, onClose, onDone, refresh }: {
           <Recorder seconds={SECONDS} label="Start recording" onDone={(blob, seconds) => setVoice({ blob, seconds, url: URL.createObjectURL(blob) })} />
         </>
       )}
-      <p className={v.sarvam.checked ? 'soft' : 'sample'}>
-        {v.sarvam.checked ? '' : 'Use a made-up story for now. How long Sarvam keeps recordings has not been checked yet. '}
-        Your recording is saved in Thulir until you remove it, and sent to Sarvam to be written out and translated.
+      <p className="soft">
+        Sarvam turns your story into text and translates it. It may keep the recording and use it to improve its AI. Share only what you’re happy with.
+        Thulir keeps your story until you remove it.
       </p>
     </Sheet>
   );
