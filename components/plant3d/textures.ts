@@ -247,6 +247,8 @@ export interface FaceState {
   blink: number;
   lookX: number;
   lookY: number;
+  /** How far the mouth is open while it speaks, 0 to 1. */
+  say?: number;
 }
 export function face() {
   const el = document.createElement('canvas');
@@ -259,7 +261,8 @@ export function face() {
   let last = '';
   const draw = (s: FaceState) => {
     const shut = s.mood === 'sleepy' ? Math.max(s.blink, 0) : s.blink;
-    const key = [s.mood, shut.toFixed(1), s.lookX.toFixed(1), s.lookY.toFixed(1)].join();
+    const say = s.say ?? 0;
+    const key = [s.mood, shut.toFixed(1), s.lookX.toFixed(1), s.lookY.toFixed(1), say.toFixed(1)].join();
     if (key === last) return;
     last = key;
     c.clearRect(0, 0, 512, 256);
@@ -286,7 +289,13 @@ export function face() {
       }
     }
     c.beginPath();
-    if (upset) {
+    if (say > 0.08) {
+      if (upset) for (const d of upset.brows) c.stroke(new Path2D(d));
+      c.beginPath();
+      c.ellipse(256, 164, 30 - say * 6, 5 + say * 23, 0, 0, 7);
+      c.fill();
+      c.beginPath();
+    } else if (upset) {
       for (const d of [...upset.brows, upset.mouth]) c.stroke(new Path2D(d));
     } else if (s.mood === 'cheerful') {
       c.moveTo(206, 146);

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { Light } from '@/lib/clock';
 import type { Bloom, Branch } from '../plant-shape';
+import { CharmMaker, type Charm } from './charms';
 import { Bend, Stem, leafGeometry, petalGeometry, sepalGeometry } from './geometry';
+import { DECOR, type Decor } from './decor';
+import { makeGift, type Gift, type GiftObject } from './gifts';
 import * as tex from './textures';
 
 export type Splash = 'water' | 'leaf' | 'bud' | 'flower';
@@ -12,8 +16,18 @@ export interface SceneInput {
   mood: tex.Mood;
   /** False while flowers are closed after a sleep. */
   flowersShown: boolean;
+  /** What the plant's streaks have earned. */
+  rewards?: readonly string[];
+  /** Stories hung on the branches, newest first. */
+  charms?: Charm[];
+  /** Left beside the pot for the person looking, newest first. */
+  gifts?: Gift[];
+  /** The time of day where the other person is. */
+  light?: Light;
+  /** Pixels to keep clear above the plant for words. */
+  heading?: number;
 }
-export type Touched = { kind: 'flower'; id: string } | { kind: 'thread'; id: string } | { kind: 'leaf' } | { kind: 'pot' };
+export type Touched = { kind: 'flower'; id: string } | { kind: 'charm'; id: string } | { kind: 'gift'; id: string } | { kind: 'thread'; id: string } | { kind: 'leaf' } | { kind: 'pot' };
 
 const POSE = {
   fresh: { droop: 0, dry: 0, wall: '#86d3bf', sun: '#fff0d6', sunPower: 3.1, sky: 0.36 },
@@ -22,10 +36,21 @@ const POSE = {
   dry: { droop: 0.84, dry: 1, wall: '#cfa27f', sun: '#ffcf9e', sunPower: 2.5, sky: 0.32 },
 } as const;
 
+/** A plant that is awake stands in the other person's light. Asleep or dry, it keeps its own colours and only dims at night. */
+const LIGHT: Record<Light, { wall: string; sun: string; sunPower: number; sky: number; from: [number, number, number] }> = {
+  morning: { wall: '#9ad9c2', sun: '#ffe9c4', sunPower: 3, sky: 0.36, from: [-4.6, 4.6, 4.8] },
+  day: { wall: '#86d3bf', sun: '#fff0d6', sunPower: 3.1, sky: 0.36, from: [-3.6, 6.2, 5.2] },
+  evening: { wall: '#eda775', sun: '#ffb676', sunPower: 2.9, sky: 0.3, from: [-5.4, 3.3, 4.4] },
+  night: { wall: '#4a5c96', sun: '#b9c8ff', sunPower: 1.55, sky: 0.24, from: [-3.2, 6.2, 5] },
+};
+/** Where gifts stand. Lamps earned by a long streak need the front of the floor, so then gifts move forward. */
+const GIFT_SPOTS = [[-0.84, 0.66], [0.8, 0.78]] as const;
 const POT_H = 0.86;
 const SOIL_Y = 0.79;
 const MAX_LEAVES = 14;
 const MAX_FLOWERS = 4;
+/** Where along the branch each one hangs, newest first. */
+const FRUIT_SPOTS = [0.6, 0.38, 0.84];
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
 const lerp = THREE.MathUtils.lerp;
@@ -69,6 +94,15 @@ interface FlowerState {
   sway: Spring;
   special: boolean;
   target: Bloom;
+}
+interface CharmState {
+  charm: Charm;
+  group: THREE.Group;
+  hang: THREE.Group;
+  size: number;
+  swing: Spring;
+  /** The middle of what you see, for touching. */
+  heart: THREE.Vector3;
 }
 interface Limb {
   id: string;
@@ -132,6 +166,14 @@ export class PlantScene {
   private readonly limbs = new Map<string, Limb>();
   private leaves: LeafState[] = [];
   private flowers = new Map<string, FlowerState>();
+  private readonly decor = new Map<string, Decor[]>();
+  private readonly rim: THREE.MeshStandardMaterial;
+  private readonly kolam: THREE.MeshStandardMaterial;
+  private readonly maker = new CharmMaker();
+  private readonly charms = new Map<string, CharmState>();
+  private readonly gifts = new Map<string, GiftObject & { size: number; heart: THREE.Vector3 }>();
+  private loud = 0;
+  private loudTo = 0;
 
   private input: SceneInput;
   private droop = 0;
@@ -219,10 +261,8 @@ export class PlantScene {
     band.position.set(0, 0.15, -1.73);
     const chalkLine = new THREE.Mesh(new THREE.BoxGeometry(18, 0.035, 0.056), new THREE.MeshStandardMaterial({ color: '#f7efe0', roughness: 0.9 }));
     chalkLine.position.set(0, 0.317, -1.73);
-    const kolam = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.3, 4.3),
-      new THREE.MeshStandardMaterial({ map: tex.kolam(), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
-    );
+    this.kolam = new THREE.MeshStandardMaterial({ map: tex.kolam(), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
+    const kolam = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 4.3), this.kolam);
     kolam.rotation.x = -Math.PI / 2;
     kolam.position.y = 0.002;
     const contact = new THREE.Mesh(
@@ -255,6 +295,7 @@ export class PlantScene {
     const rimShape = [[0.545, 0.72], [0.6, 0.725], [0.625, 0.745], [0.628, 0.83], [0.612, 0.857], [0.585, 0.862], [0.56, 0.85], [0.545, 0.8], [0.53, 0.6]];
     const rim = new THREE.LatheGeometry(new THREE.SplineCurve(rimShape.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(36), 72);
     const clay = new THREE.MeshStandardMaterial({ color: '#ab3a26', roughness: 0.72, normalMap: lime.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), side: THREE.DoubleSide });
+    this.rim = clay;
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.385, 0.03, 56), clay);
     base.position.y = 0.015;
     const facePatch = new THREE.Mesh(
@@ -351,7 +392,9 @@ export class PlantScene {
     }
 
     // The first picture is already grown: nothing should sprout just because a page opened.
-    const pose = POSE[input.stage];
+    const pose = this.lit();
+    this.wall.color.set(pose.wall);
+    this.sun.position.set(...pose.from);
     this.droop = pose.droop;
     this.dry = pose.dry;
     this.shown = input.flowersShown ? 1 : 0;
@@ -382,6 +425,12 @@ export class PlantScene {
   update(input: SceneInput) {
     this.input = input;
     this.sync(false);
+    this.wake();
+  }
+
+  /** How loudly the plant is speaking, 0 to 1. Its mouth and leaves follow. */
+  speak(level: number) {
+    this.loudTo = clamp(level, 0, 1);
     this.wake();
   }
 
@@ -434,6 +483,7 @@ export class PlantScene {
 
   private sync(first: boolean) {
     const { branches, blooms } = this.input;
+    this.syncRewards();
     for (const [id, limb] of this.limbs)
       if (!branches.some((b) => b.memberId === id)) {
         this.plant.remove(limb.mesh, limb.thread);
@@ -498,6 +548,69 @@ export class PlantScene {
       }
       state.target = f;
     }
+    this.syncCharms(first);
+    this.syncGifts(first);
+  }
+
+  private syncCharms(first: boolean) {
+    const all = this.input.charms ?? [];
+    const keep = this.input.branches.flatMap((b) => all.filter((c) => c.memberId === b.memberId).slice(0, FRUIT_SPOTS.length));
+    for (const [id, c] of this.charms)
+      if (!keep.some((k) => k.id === id)) {
+        this.plant.remove(c.group);
+        this.charms.delete(id);
+      }
+    for (const charm of keep) {
+      let c = this.charms.get(charm.id);
+      if (!c) {
+        c = { charm, ...this.maker.make(), size: first ? 1 : 0, swing: new Spring(26, 1.6), heart: new THREE.Vector3() };
+        if (!first) c.swing.v = 3;
+        this.plant.add(c.group);
+        this.charms.set(charm.id, c);
+      }
+      c.charm = charm;
+    }
+  }
+
+  private syncGifts(first: boolean) {
+    const keep = (this.input.gifts ?? []).slice(0, GIFT_SPOTS.length);
+    for (const [id, g] of this.gifts)
+      if (!keep.some((k) => k.id === id)) {
+        this.scene.remove(g.object);
+        this.gifts.delete(id);
+      }
+    const rewards = this.input.rewards ?? [];
+    keep.forEach((k, i) => {
+      let g = this.gifts.get(k.id);
+      if (!g) {
+        g = { ...makeGift(k.kind), size: first ? 1 : 0, heart: new THREE.Vector3() };
+        this.scene.add(g.object);
+        this.gifts.set(k.id, g);
+      }
+      const [x, z] = GIFT_SPOTS[i]!;
+      const taken = rewards.includes('lamps') || (x > 0 && rewards.includes('lamp'));
+      g.object.position.set(taken ? x * 0.62 : x, 0, taken ? z + 0.62 : z);
+      g.heart.copy(g.object.position).setY(0.16);
+    });
+  }
+
+  /** The colours of the room now. */
+  private lit() {
+    const p = POSE[this.input.stage], l = LIGHT[this.input.light ?? 'day'];
+    if (this.input.stage === 'fresh') return { ...p, ...l };
+    return this.input.light === 'night' ? { ...p, sunPower: p.sunPower * 0.72, sky: p.sky * 0.8, from: l.from } : { ...p, from: l.from };
+  }
+
+  private syncRewards() {
+    const have = this.input.rewards ?? [];
+    for (const id of have) {
+      if (this.decor.has(id) || !DECOR[id]) continue;
+      const made = DECOR[id]!();
+      for (const d of made) (d.onPot ? this.pot : this.scene).add(d.object);
+      this.decor.set(id, made);
+    }
+    if (have.includes('brass') && this.rim.metalness < 0.5) this.rim.setValues({ color: '#d8a544', metalness: 0.92, roughness: 0.3, envMapIntensity: 1.7 });
+    if (have.includes('kolam')) this.kolam.color.set('#ffc83d');
   }
 
   private makeFlower(f: Bloom): FlowerState {
@@ -649,6 +762,8 @@ export class PlantScene {
       l.twist.v += clamp(this.pointerV.x * 150, -9, 9) * near;
       branchPush.set(l.branch, (branchPush.get(l.branch) ?? 0) + near);
     }
+    for (const c of this.charms.values())
+      if (this.ray.ray.distanceToPoint(this.world(c.heart)) < 0.26) c.swing.v += clamp(this.pointerV.x * 60, -4, 4);
     const limbs = [...this.limbs.values()];
     for (const [i, amount] of branchPush) {
       const limb = limbs[i];
@@ -685,6 +800,16 @@ export class PlantScene {
         f.sway.v += (this.pointer.x > 0 ? 1 : -1) * 2;
         if (f.open > 0.5) this.puff(f);
         return { kind: 'flower', id: f.id };
+      });
+    // Gifts stand on the floor, not on the pot, so they do not turn with it.
+    for (const [id, g] of this.gifts)
+      if (this.ray.ray.distanceToPoint(g.heart) < 0.24) {
+        best = { d: -1, run: () => ({ kind: 'gift', id }) };
+      }
+    for (const c of this.charms.values())
+      offer(c.heart, 0.17, () => {
+        c.swing.v += 7;
+        return { kind: 'charm', id: c.charm.id };
       });
     if (!best)
       for (const l of this.limbs.values())
@@ -760,7 +885,9 @@ export class PlantScene {
     const p = POSE[this.input.stage];
     if (Math.abs(this.droop - p.droop) + Math.abs(this.dry - p.dry) > 0.004) return true;
     if (Math.abs(this.shown - (this.input.flowersShown ? 1 : 0)) > 0.004) return true;
-    if (this.squash.moving || this.tilt.moving || this.turn.moving || this.drops.visible || this.pollen.visible || this.peek > 0) return true;
+    if (this.squash.moving || this.tilt.moving || this.turn.moving || this.drops.visible || this.pollen.visible || this.peek > 0 || this.loud > 0.01 || this.loudTo > 0) return true;
+    for (const c of this.charms.values()) if (c.size < 0.99 || c.swing.moving) return true;
+    for (const g of this.gifts.values()) if (g.size < 0.99) return true;
     for (const l of this.limbs.values()) if (Math.abs(l.leaves - l.data.leaves) > 0.01 || l.swing.moving) return true;
     for (const f of this.flowers.values()) if (f.size < 0.99 || Math.abs(f.open - (f.target.open ? this.shown : 0)) > 0.01 || f.nod.moving) return true;
     return false;
@@ -797,7 +924,7 @@ export class PlantScene {
 
   private move(dt: number) {
     this.time += dt;
-    const p = POSE[this.input.stage];
+    const p = this.lit();
     const ease = this.calm ? 1 : 1 - Math.exp(-dt * 1.7);
     this.droop += (p.droop - this.droop) * ease;
     this.dry += (p.dry - this.dry) * ease;
@@ -806,6 +933,7 @@ export class PlantScene {
     this.breeze = this.calm ? 0 : 1 - this.droop * 0.55;
     this.sun.intensity += (p.sunPower - this.sun.intensity) * ease;
     this.sun.color.lerp(this.c1.set(p.sun), ease);
+    this.sun.position.lerp(this.v1.set(...p.from), ease);
     this.wall.color.lerp(this.c1.set(p.wall), ease);
     this.scene.environmentIntensity += (p.sky - this.scene.environmentIntensity) * ease;
     this.soil.color.set('#4a2f20').lerp(this.c1.set('#1f120b'), this.wet).lerp(this.c1.set('#8a6a50'), this.dry * 0.6 * (1 - this.wet));
@@ -835,6 +963,16 @@ export class PlantScene {
       f.uniforms.uOuter.value.lerp(this.c1.set(f.target.colours[0]!), grow);
       f.uniforms.uEye.value.lerp(this.eye(f.target), grow);
     }
+
+    for (const g of this.gifts.values()) {
+      g.size += (1 - g.size) * (this.calm ? 1 : 1 - Math.exp(-dt * 3));
+      g.object.scale.setScalar(Math.max(0.001, easeOut(g.size)));
+    }
+    for (const c of this.charms.values()) {
+      c.size += (1 - c.size) * (this.calm ? 1 : 1 - Math.exp(-dt * 2));
+      c.swing.step(dt);
+    }
+    this.loud += (this.loudTo - this.loud) * (1 - Math.exp(-dt * 22));
 
     this.nextBlink -= dt;
     this.peek = Math.max(0, this.peek - dt);
@@ -875,7 +1013,7 @@ export class PlantScene {
     this.total = total;
 
     this.pot.rotation.set(0, this.turn.x, this.tilt.x * 0.12);
-    const hop = clamp(this.squash.x, -0.12, 0.12);
+    const hop = clamp(this.squash.x + (this.calm ? 0 : this.loud * 0.05), -0.12, 0.12);
     this.pot.scale.set(1 - hop * 0.35, 1 + hop * 0.6, 1 - hop * 0.35);
 
     // Trunk
@@ -1021,6 +1159,27 @@ export class PlantScene {
         f.column.scale.setScalar(clamp(f.open * 1.3 - 0.3, 0.001, 1));
       });
     });
+    // Fruit hangs from the newest spot inwards.
+    limbs.forEach((l) => {
+      (this.input.charms ?? []).filter((c) => c.memberId === l.id).slice(0, FRUIT_SPOTS.length).forEach((charm, k) => {
+        const c = this.charms.get(charm.id);
+        if (!c) return;
+        const t = FRUIT_SPOTS[k]!;
+        l.curve.at(t, c.group.position);
+        l.curve.along(t, v1);
+        const s = easeOut(c.size) * (0.8 + 0.2 * clamp(l.leaves / 6, 0, 1));
+        c.group.scale.setScalar(Math.max(0.0001, s));
+        c.group.quaternion.setFromUnitVectors(UP, v1);
+        c.hang.quaternion.copy(c.group.quaternion).invert();
+        const sway = clamp(c.swing.x, -0.8, 0.8) + wind(k * 1.9 + l.side * 2.3) * 0.1;
+        this.q.setFromAxisAngle(v2.set(0, 0, 1), sway);
+        c.hang.quaternion.multiply(this.q);
+        // In front of the branch, so leaves behind it do not hide it.
+        c.group.position.z += 0.05;
+        c.heart.copy(c.group.position);
+        c.heart.y -= 0.22 * s;
+      });
+    });
     this.sepalMat.color.set('#4f8a3a').lerp(this.c2.set('#8a6237'), dry);
 
     this.fallen.visible = dry > 0.05 && total > 0;
@@ -1055,8 +1214,11 @@ export class PlantScene {
       mesh.instanceMatrix.needsUpdate = true;
     }
 
+    for (const made of this.decor.values()) for (const d of made) d.move?.(this.time, this.calm);
+    for (const g of this.gifts.values()) g.move?.(this.time, this.calm);
+
     const asleep = this.input.mood === 'sleepy' && this.peek <= 0;
-    this.face.draw({ mood: this.input.mood, blink: asleep ? 1 : this.blink > 0.05 && this.blink < 0.95 ? 1 : 0, lookX: this.look.x, lookY: this.look.y });
+    this.face.draw({ mood: this.input.mood, blink: asleep ? 1 : this.blink > 0.05 && this.blink < 0.95 ? 1 : 0, lookX: this.look.x, lookY: this.look.y, say: this.loud });
     this.pot.updateMatrixWorld();
   }
 
@@ -1071,7 +1233,7 @@ export class PlantScene {
     }
     const aspect = this.camera.aspect;
     // Leave room for the title, which stays the same size on a short screen.
-    const share = aspect > 1 ? 0.8 : clamp(1 - 165 / (this.canvas.clientHeight || 560), 0.5, 0.72);
+    const share = aspect > 1 ? 0.8 : clamp(1 - (this.input.heading ?? 165) / (this.canvas.clientHeight || 560), 0.42, 0.72);
     const span = Math.max((high + 0.3) / share, (wide * 2) / 0.96 / aspect);
     const d = span / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     const y = span * 0.5 - 0.12 - span * (aspect > 1 ? 0.09 : 0.11);

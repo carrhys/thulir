@@ -15,17 +15,20 @@ const FLAT = {
  * The plant in 3D. A drawn plant stands in while the scene loads, and stays
  * where WebGL is missing or the phone drops it.
  */
-export function PlantStage({ title, describe, splash, ...input }: SceneInput & {
+export function PlantStage({ title, describe, splash, onTouch, loudness, ...input }: SceneInput & {
   title: string;
   /** Words to show beside whatever was touched. */
   describe?: (t: Touched) => string | null;
   /** Change `n` to play an effect. */
   splash?: { kind: Splash; n: number } | null;
+  onTouch?: (t: Touched) => void;
+  /** Is given a function that says how loudly the plant is speaking. */
+  loudness?: { current: ((level: number) => void) | null };
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<PlantScene | null>(null);
-  const latest = useRef({ input, describe });
-  latest.current = { input, describe };
+  const latest = useRef({ input, describe, onTouch });
+  latest.current = { input, describe, onTouch };
   const [mode, setMode] = useState<'loading' | 'live' | 'flat'>('loading');
   const [tag, setTag] = useState<{ text: string; x: number; y: number; n: number } | null>(null);
 
@@ -41,6 +44,7 @@ export function PlantStage({ title, describe, splash, ...input }: SceneInput & {
             ready: () => setMode('live'),
             lost: () => setMode('flat'),
             touch: (t, at) => {
+              latest.current.onTouch?.(t);
               const text = latest.current.describe?.(t);
               if (text) setTag((old) => ({ text, ...at, n: (old?.n ?? 0) + 1 }));
             },
@@ -55,6 +59,14 @@ export function PlantStage({ title, describe, splash, ...input }: SceneInput & {
       scene.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!loudness) return;
+    loudness.current = (level) => scene.current?.speak(level);
+    return () => {
+      loudness.current = null;
+    };
+  }, [loudness]);
 
   const key = JSON.stringify(input);
   useEffect(() => {
