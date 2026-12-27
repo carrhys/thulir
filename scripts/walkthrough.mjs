@@ -1,34 +1,40 @@
 // Walks two separate browsers through the whole demo and saves a picture of each step.
 // Start the app first (npm run build && npm start), then: node scripts/walkthrough.mjs
+// The browser's microphone beeps. To tell a real story with a real key, give it a made-up recording:
+// ffmpeg -i public/samples/jasmine.ta.mp3 /tmp/story.wav && MIC=/tmp/story.wav node scripts/walkthrough.mjs
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
 const URL_ = process.env.APP_URL ?? 'http://localhost:3000';
 const OUT = process.env.OUT ?? 'test-results';
+const MIC = process.env.MIC;
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
   args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+    ...(MIC ? [`--use-file-for-fake-audio-capture=${MIC}`] : []),
     // Draw the 3D plant without a graphics card.
     '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const phone = async (who) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(25000);
   page.on('pageerror', (e) => { console.error(who, e.message); process.exitCode = 1; });
   page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) { console.error(who, m.text()); process.exitCode = 1; } });
   return page;
 };
 let n = 0;
 const snap = async (page, name) => {
-  await page.waitForTimeout(1700);
+  await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, '0')}-${name}.png` });
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(wide <= 0, `${name} scrolls sideways by ${wide}px`);
   console.log('ok', name);
 };
 const tap = (page, name) => page.getByRole('button', { name, exact: true }).click();
+const pick = (page, title) => page.getByRole('dialog').getByRole('button', { name: title }).click();
 const words = (page, text) => page.getByTestId('words').filter({ hasText: text }).waitFor();
 
 const kavi = await phone('kavi');
@@ -67,11 +73,46 @@ await snap(kavi, 'is-this-appa');
 await tap(kavi, 'Yes, let them in');
 await words(appa, 'Freshly planted');
 
+// Appa tells a story in Tamil. Kavi hears Appa's voice, then the same story in English.
+await tap(appa, 'Talk');
+await snap(appa, 'talk');
+await pick(appa, 'Tell a story');
+await appa.getByRole('heading', { name: 'Tell Kavi a story' }).waitFor();
+await tap(appa, 'Start recording');
+await appa.waitForTimeout(MIC ? 25000 : 1500);
+await tap(appa, 'Stop recording');
+await tap(appa, 'Use this one');
+await appa.getByRole('heading', { name: 'Is this what you said?' }).waitFor();
+console.log('written out:', await appa.getByLabel('Your story').inputValue());
+await snap(appa, 'story-words');
+await tap(appa, 'Share with Kavi');
+await appa.getByText('Only Kavi can hear it').waitFor();
+await kavi.getByTestId('story').waitFor();
+await kavi.evaluate(() => scrollTo(0, 0));
+await snap(kavi, 'story-fruit');
+await tap(kavi, 'Hear Appa');
+await kavi.getByRole('heading', { name: 'Appa’s own voice, in Tamil' }).waitFor();
+await kavi.getByLabel('Hear Appa').evaluate((a) => a.play());
+const narration = kavi.getByTestId('narration');
+const began = Date.now();
+await narration.getByRole('button', { name: 'Hear it in English' }).click();
+await narration.locator('audio').waitFor({ timeout: 40000 });
+console.log(`narrated in ${((Date.now() - began) / 1000).toFixed(1)} s:`, await narration.locator('p').first().innerText());
+await kavi.waitForFunction(() => document.querySelector('[data-testid=narration] audio').duration > 1);
+await snap(kavi, 'story-in-english');
+const question = kavi.getByTestId('story-question');
+const asked = (await question.count()) ? await question.innerText() : '';
+console.log('question:', asked || 'none');
+await tap(kavi, asked ? 'Ask Appa about this' : 'Call Appa');
+if (asked) assert.equal(await kavi.getByTestId('asking').getByText(asked).count(), 1);
+await snap(kavi, 'ask-appa');
+await tap(kavi, 'Close');
+
 // Chrome on a computer has no contact list, so stand in for the one on a phone.
 await kavi.evaluate(() => Object.defineProperty(navigator, 'contacts', { configurable: true, value: {
   select: async () => [{ tel: ['098765 43210', '+91 98765 43210', '+65 9123 4567'], email: ['appa@example.com'] }],
 } }));
-await tap(kavi, 'Call or message Appa');
+await tap(kavi, 'Call');
 await tap(kavi, 'Choose from phone contacts');
 await kavi.getByRole('group', { name: 'Which number?' }).waitFor();
 assert.equal(await kavi.getByRole('radio').count(), 2); // the same number written twice is offered once
@@ -105,7 +146,7 @@ await snap(kavi, 'bud');
 await appa.getByTestId('confirm').waitFor();
 await snap(appa, 'confirm');
 await tap(appa, 'Yes, we did');
-await words(kavi, 'Happy');
+await words(kavi, /Happy|new bud/);
 await kavi.getByTestId('check').waitFor();
 await snap(kavi, 'two-colour-flower');
 await tap(kavi, 'Yes');
@@ -113,7 +154,8 @@ await kavi.getByRole('heading', { name: 'Would you have called today anyway?' })
 await kavi.waitForTimeout(3500); // the second question outlasts a refresh
 await tap(kavi, 'No');
 
-await tap(kavi, 'Send a voice note');
+await tap(kavi, 'Talk');
+await pick(kavi, 'Send a voice note');
 await tap(kavi, 'Record a voice note');
 await kavi.waitForTimeout(2500);
 await tap(kavi, 'Stop recording');
@@ -130,10 +172,24 @@ assert.equal(await player.count(), 1);
 await player.scrollIntoViewIfNeeded();
 await snap(appa, 'voice-played');
 await appa.reload();
-await words(appa, 'Happy');
+await words(appa, /Happy|new bud/);
 assert.equal(await player.count(), 0);
 
-await tap(kavi, 'Leave yourself a note');
+// A small gift, seen only by the person it was left for.
+await kavi.getByRole('button', { name: /^Leave something/ }).click();
+await kavi.getByText('Filter coffee').click();
+await kavi.getByLabel('A few words, if you like').fill('For the jasmine story');
+await snap(kavi, 'give');
+await tap(kavi, 'Leave it for Appa');
+await appa.getByTestId('gift').waitFor();
+await appa.evaluate(() => scrollTo(0, 0));
+await snap(appa, 'gift-beside-the-pot');
+await appa.getByTestId('gift').scrollIntoViewIfNeeded();
+await snap(appa, 'gift');
+assert.equal(await kavi.getByTestId('gift').count(), 0);
+
+await tap(kavi, 'Talk');
+await pick(kavi, 'Leave yourself a note');
 await tap(kavi, 'Record a note');
 await kavi.waitForTimeout(1500);
 await snap(kavi, 'recording');
@@ -154,7 +210,7 @@ for (const [stage, line] of [['asleep', 'Fast asleep'], ['faded', 'Still dozing'
   await snap(kavi, stage);
 }
 const talk = async () => {
-  await tap(kavi, 'We were in touch');
+  await kavi.getByRole('button', { name: /^We were in touch/ }).click();
   await tap(kavi, 'Tell the plant');
 };
 await talk();
@@ -163,7 +219,7 @@ await kavi.evaluate(() => scrollTo(0, 0));
 await snap(kavi, 'awake');
 await tap(kavi, '1 day later');
 await kavi.waitForTimeout(500);
-await tap(kavi, 'We were in touch');
+await kavi.getByRole('button', { name: /^We were in touch/ }).click();
 await kavi.getByLabel(/We met/).check();
 await tap(kavi, 'Tell the plant');
 await words(kavi, 'There is a new bud');
