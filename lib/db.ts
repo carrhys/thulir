@@ -92,6 +92,9 @@ create table if not exists stories (
   title text, words text, language text not null, audio bytea, audio_type text, url text,
   seconds double precision, created_at double precision not null);
 create index if not exists stories_plant on stories(plant_id);
+alter table stories add column if not exists kind text not null default 'voice';
+alter table stories add column if not exists writer text;
+alter table stories add column if not exists photo bytea;
 create table if not exists story_hearers (
   story_id text not null references stories(id) on delete cascade,
   member_id text not null references members(id) on delete cascade,

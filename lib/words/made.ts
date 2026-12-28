@@ -30,4 +30,5 @@ export const made = {
   'You': { ta: 'நீங்க', hi: 'आप' },
   'Sample family': { ta: 'மாதிரி குடும்பம்', hi: 'नमूने का परिवार' },
   'One tumbler, extra strong, for your exam week.': { ta: 'ஒரு டம்ளர், ஸ்ட்ராங்கா, உன் பரீட்சை வாரத்துக்கு.', hi: 'एक गिलास, एकदम कड़क, इम्तिहान वाले हफ़्ते के लिए।' },
+  'Thatha': { ta: 'தாத்தா', hi: 'दादाजी' },
 } satisfies Words;

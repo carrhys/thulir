@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Say } from '@/lib/moods';
 
 const STEP = 0.04;
 /** How loud each moment is, so the mouth can follow. The sound itself plays from an ordinary audio element, which a silenced iPhone still lets through. */
@@ -30,7 +29,7 @@ export function usePlantVoice(loudness: { current: ((level: number) => void) | n
   }, [loudness]);
   useEffect(() => stop, [stop]);
 
-  const speak = useCallback((say: Say) => {
+  const speak = useCallback((say: { id: string; tongue: string }) => {
     if (audio.current) return stop();
     const url = `/voice/${say.id}.${say.tongue}.mp3`;
     const a = new Audio(url);

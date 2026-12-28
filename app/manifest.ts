@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'A shared plant that grows when you stay in touch.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#97301f',
+    background_color: '#f3f6f0',
     theme_color: '#8fd6c4',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

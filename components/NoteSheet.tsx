@@ -151,9 +151,9 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
           <button className="btn line small" disabled={act.busy} onClick={() => act.run(async () => setTold((await readAloud(note.id, note.question!)) ?? ''))}><Icon name="sound" />{t('Read aloud')}</button>
         </>
       )}
-      <label className="choice">
+      <label className="choice toggle">
         <input type="checkbox" checked={note.shared} disabled={act.busy} onChange={(e) => send(`notes/${note.id}`, { shared: e.target.checked }, setNote)} />
-        <span>{t('Share this note')}<small>{t('Everyone in {name} can read it. Untick to take it back.', { name: v.name })}</small></span>
+        <span>{t('Share this note')}<small>{t('Everyone in {name} can read it. Turn it off to take it back.', { name: v.sample ? tr(v.name) : v.name })}</small></span>
       </label>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <button className="link" disabled={act.busy} onClick={() => send(`notes/${note.id}/delete`, {}, onClose)}>{t('Delete this note')}</button>

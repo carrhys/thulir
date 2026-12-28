@@ -1,26 +1,14 @@
 'use client';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { COLOURS } from '@/lib/colours';
+import { ICONS, type IconName } from './icons';
 import { FlowerArt, paintedHouse } from './PlantArt';
+import { dotsPath } from './Player';
 import { useWords } from './language';
 import { sheetOpened } from './sheet-history';
 
-export function Icon({ name, size = 24 }: { name: 'close' | 'people' | 'back' | 'mic' | 'stop' | 'sound' | 'call' | 'clock'; size?: number }) {
-  const d = {
-    close: 'M6 6l12 12M18 6L6 18',
-    people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.4-4 3-6 6.5-6s6.1 2 6.5 6M16 4.500a3.5 3.5 0 010 6.500M18 14.500c2 .8 3.2 2.6 3.5 5.5',
-    back: 'M15 5l-7 7 7 7',
-    mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5.5 11.500a6.5 6.5 0 0013 0M12 18v3',
-    call: 'M6.5 3.500h3l1.5 4.5-2 1.500a12 12 0 005.5 5.500l1.5-2 4.5 1.500v3a2.5 2.5 0 01-2.7 2.500C10.5 19.5 4.5 13.5 4 6.200A2.5 2.5 0 016.5 3.500z',
-    clock: 'M12 3.500a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 7.500V12l3 2',
-    stop: 'M7 7h10v10H7z',
-    sound: 'M4 9.500v5h3.500L12 18.500v-13L7.5 9.500zM15.5 9a4 4 0 010 6M18 6.500a8 8 0 010 11',
-  }[name];
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'stop' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
+export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 }
 
 /** Lets a recorder tell its sheet that something is being recorded. */
@@ -33,8 +21,8 @@ export function Sheet({ title, onClose, unsent = false, children }: {
   unsent?: boolean;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const { t } = useWords();
+  const ref = useRef<HTMLDialogElement>(null);
   const [recording, setRecording] = useState(false);
   const [asking, setAsking] = useState(false);
   const losing = unsent || recording;
@@ -71,7 +59,7 @@ export function Sheet({ title, onClose, unsent = false, children }: {
         </div>
         {asking && losing && (
           <div className="sure" role="alert" data-testid="unsent">
-            <p><strong>{recording ? t('Still recording.') : t('This is not saved yet.')}</strong> {t('Closing throws it away.')}</p>
+            <p><strong>{t(recording ? 'Still recording.' : 'This is not saved yet.')}</strong> {t('Closing throws it away.')}</p>
             <div className="row">
               <button type="button" className="btn main small" onClick={() => setAsking(false)}>{t('Keep it')}</button>
               <button type="button" className="btn line small" onClick={onClose}>{t('Throw it away')}</button>
@@ -94,8 +82,8 @@ export function SureButton({ label, name, question, yes, busy, onYes }: {
   busy: boolean;
   onYes: () => void;
 }) {
-  const [asking, setAsking] = useState(false);
   const { t } = useWords();
+  const [asking, setAsking] = useState(false);
   if (!asking) return <button type="button" className="link" aria-label={name} disabled={busy} onClick={() => setAsking(true)}>{label}</button>;
   return (
     <div className="sure" role="alert">
@@ -136,15 +124,73 @@ export function ColourPicker({ value, onChange, taken = [] }: { value: string; o
   );
 }
 
+const COLUMNS = 38;
+
+/** Reads how loud the microphone is, from 0 to 1. Nothing is kept or sent. */
+function listenTo(stream: MediaStream) {
+  try {
+    const ctx = new AudioContext();
+    void ctx.resume().catch(() => {}); // Safari starts it paused.
+    const ears = ctx.createAnalyser();
+    ears.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(ears);
+    const wave = new Float32Array(ears.fftSize);
+    return {
+      read: () => {
+        ears.getFloatTimeDomainData(wave);
+        return Math.min(1, Math.sqrt(wave.reduce((n, x) => n + x * x, 0) / wave.length) * 5);
+      },
+      close: () => void ctx.close().catch(() => {}),
+    };
+  } catch {
+    return null; // The recording works without the dots.
+  }
+}
+
+/** Sarvam writes out 30 seconds at most, and a recorder runs on a little after it is told to stop. */
+const SPARE = 1;
+
+/** What went wrong, in words that say what to do. A call in progress takes the microphone on most phones. */
+function whyNoMic(e: unknown) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
+    return 'This browser cannot record. Open Thulir in Chrome or Safari.' as const;
+  const name = e instanceof Error || e instanceof DOMException ? e.name : '';
+  return name === 'NotAllowedError' || name === 'SecurityError'
+    ? 'The microphone is blocked for this page. Tap the icon beside the web address, allow the microphone, and try again.' as const
+    : 'The microphone could not start. If you are on a call, end it first. Then try again.' as const;
+}
+
+/** AAC first: every phone can play it, and the listener may have a different one. A phone can claim a kind it then fails to make. */
+function startRecorder(stream: MediaStream) {
+  const kinds = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].filter((k) => MediaRecorder.isTypeSupported(k));
+  let last: unknown;
+  for (const mimeType of [...kinds, undefined]) {
+    try {
+      const r = new MediaRecorder(stream, { ...(mimeType && { mimeType }), audioBitsPerSecond: 48_000 });
+      r.start();
+      return r;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
+
 export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; onDone: (audio: Blob, seconds: number) => void; label: string }) {
+  const { t } = useWords();
   const [state, setState] = useState<'idle' | 'on'>('idle');
   const [at, setAt] = useState(0);
-  const { t, tr } = useWords();
   const [error, setError] = useState('');
   const rec = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const dropped = useRef(false);
   const setRecording = useContext(Recording);
+  /** How loud the last few moments were, so the dots follow the person's own voice. */
+  const [levels, setLevels] = useState<number[]>([]);
+  const meter = useRef<{ read: () => number; close: () => void } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // The panel grows as recording starts. Keep the stop button in reach.
+  useEffect(() => { if (state === 'on') box.current?.scrollIntoView({ block: 'nearest' }); }, [state]);
   useEffect(() => {
     setRecording(state === 'on');
     return () => setRecording(false);
@@ -157,59 +203,71 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
       dropped.current = true;
       if (rec.current?.state === 'recording') rec.current.stop();
       stream.current?.getTracks().forEach((t) => t.stop());
+      meter.current?.close();
     };
   }, []);
   useEffect(() => {
     if (state !== 'on') return;
     const start = Date.now();
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       const s = (Date.now() - start) / 1000;
       setAt(s);
-      if (s >= seconds) rec.current?.stop();
+      const now = meter.current?.read() ?? 0;
+      setLevels((l) => [...l.slice(1 - COLUMNS), now]);
+      if (s >= seconds - SPARE) finish();
     }, 100);
-    return () => clearInterval(t);
+    // Behind another app the clock slows down and the recording would run past its end. Keep what was said.
+    const away = () => document.hidden && finish();
+    document.addEventListener('visibilitychange', away);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', away); };
   }, [state, seconds]);
 
+  const finish = () => { if (rec.current?.state === 'recording') rec.current.stop(); };
   const begin = async () => {
     setError('');
+    let s: MediaStream | undefined;
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (dropped.current) return s.getTracks().forEach((t) => t.stop());
+      s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (dropped.current) return s.getTracks().forEach((track) => track.stop());
       stream.current = s;
-      // AAC first: every phone can play it, and the listener may have a different one.
-      const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t));
-      const r = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 });
+      const r = startRecorder(s);
+      const began = Date.now();
       const parts: Blob[] = [];
-      r.ondataavailable = (e) => parts.push(e.data);
+      let broke = false;
+      r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+      r.onerror = () => { broke = true; if (r.state === 'recording') r.stop(); };
       r.onstop = () => {
-        s.getTracks().forEach((t) => t.stop());
+        stream.current?.getTracks().forEach((track) => track.stop());
+        meter.current?.close();
+        meter.current = null;
         if (dropped.current) return;
         setState('idle');
-        onDone(new Blob(parts, { type: r.mimeType }), (Date.now() - began) / 1000);
+        if (!parts.length) return setError(t(broke ? 'The microphone could not start. If you are on a call, end it first. Then try again.' : 'Nothing was recorded. Try again, and speak close to the phone.'));
+        onDone(new Blob(parts, { type: r.mimeType || parts[0]!.type }), (Date.now() - began) / 1000);
       };
       rec.current = r;
       setAt(0);
-      const began = Date.now();
-      r.start();
+      setLevels([]);
+      meter.current = listenTo(s);
       setState('on');
-    } catch {
-      setError('The microphone is off for this page. Allow it in your browser settings, or type instead.');
+    } catch (e) {
+      s?.getTracks().forEach((track) => track.stop());
+      setError(t(whyNoMic(e)));
     }
   };
 
   return (
-    <div className="recorder">
-      <button
-        type="button"
-        className="record"
-        style={{ '--p': `${Math.min(100, (at / seconds) * 100)}%` } as React.CSSProperties}
-        onClick={() => (state === 'on' ? rec.current?.stop() : void begin())}
-        aria-label={state === 'on' ? t('Stop recording') : label}
-      >
-        <Icon name={state === 'on' ? 'stop' : 'mic'} />
-      </button>
+    <div ref={box} className="recorder" data-on={state === 'on'}>
+      {state === 'on' && (
+        <svg className="speaking" viewBox={`0 0 ${COLUMNS * 8} 88`} aria-hidden="true">
+          <path d={dotsPath([...Array<number>(COLUMNS - levels.length).fill(0), ...levels], 11, 2.7)} />
+        </svg>
+      )}
       <span role="status">{state === 'on' ? t('{n} seconds left', { n: Math.max(0, Math.ceil(seconds - at)) }) : label}</span>
-      {error && <p className="error" role="alert">{tr(error)}</p>}
+      <button type="button" className="record" onClick={() => (state === 'on' ? finish() : void begin())} aria-label={state === 'on' ? t('Stop recording') : label}>
+        <Icon name={state === 'on' ? 'stop' : 'mic'} size={34} />
+      </button>
+      {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
 }

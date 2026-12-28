@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTween } from './client';
+import { useWait } from './ready';
 import { PlantArt } from './PlantArt';
 import type { PlantScene, SceneInput, Splash, Touched } from './plant3d/scene';
 
@@ -30,6 +31,8 @@ export function PlantStage({ title, describe, splash, onTouch, loudness, ...inpu
   const latest = useRef({ input, describe, onTouch });
   latest.current = { input, describe, onTouch };
   const [mode, setMode] = useState<'loading' | 'live' | 'flat'>('loading');
+  // A slow phone shows the drawn plant rather than a longer wait.
+  useWait(mode === 'loading', 3000);
   const [tag, setTag] = useState<{ text: string; x: number; y: number; n: number } | null>(null);
 
   useEffect(() => {

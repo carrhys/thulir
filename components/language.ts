@@ -49,6 +49,11 @@ export function useWords() {
     t: (key: Key, vars?: Vars) => say(lang, key, vars),
     /** For a sentence that came from the server in English. */
     tr: (message: string) => translate(lang, message),
+    /** "7:10 in the evening", as this language says it. */
+    time: (time: string) => {
+      const [clock, ...part] = time.split(' ');
+      return say(lang, `{clock} ${part.join(' ')}` as Key, { clock: clock! });
+    },
     /** A calendar day such as 2026-12-27, written the way this language does. */
     date: (day: string) => new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)),
   }), [lang]);

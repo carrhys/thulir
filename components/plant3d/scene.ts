@@ -554,7 +554,7 @@ export class PlantScene {
     for (const charm of keep) {
       let c = this.charms.get(charm.id);
       if (!c) {
-        c = { charm, ...this.maker.make(), size: first ? 1 : 0, swing: new Spring(26, 1.6), heart: new THREE.Vector3() };
+        c = { charm, ...this.maker.make(charm.kind), size: first ? 1 : 0, swing: new Spring(26, 1.6), heart: new THREE.Vector3() };
         if (!first) c.swing.v = 3;
         this.plant.add(c.group);
         this.charms.set(charm.id, c);
@@ -1240,12 +1240,16 @@ export class PlantScene {
       high = Math.max(high, SOIL_Y + tall * 0.9 + long * 0.86 + 0.3);
       wide = Math.max(wide, long * 0.75 + 0.42);
     }
+    // An open flower stands well above the branch it grows from.
+    for (const f of this.flowers.values()) high = Math.max(high, f.group.position.y + 0.85 * f.group.scale.x);
     const aspect = this.camera.aspect;
-    // Leave room for the title, which stays the same size on a short screen.
-    const share = aspect > 1 ? 0.8 : clamp(1 - (this.input.heading ?? 165) / (this.canvas.clientHeight || 560), 0.42, 0.72);
-    const span = Math.max((high + 0.3) / share, (wide * 2) / 0.96 / aspect);
+    const low = aspect > 1 && this.canvas.clientWidth >= 600 ? 0.09 : 0.11;
+    // The plant fills what is left under the title, which stays the same size on a short screen.
+    const above = (this.input.heading ?? 165) / (this.canvas.clientHeight || 560);
+    const room = clamp(1 - low - above - 0.015, 0.28, 0.68);
+    const span = Math.max((high + 0.12) / room, (wide * 2) / 0.96 / aspect);
     const d = span / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
-    const y = span * 0.5 - 0.12 - span * (aspect > 1 ? 0.09 : 0.11);
+    const y = span * 0.5 - 0.12 - span * low;
     this.view.d = lerp(this.view.d, d, ease);
     this.view.y = lerp(this.view.y, y, ease);
     const drift = this.look.x * 0.12;

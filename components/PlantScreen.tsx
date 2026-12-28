@@ -1,31 +1,35 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { meaningOf } from '@/lib/moods';
 import { PLACES } from '@/lib/places';
+import { GREETING } from '@/lib/words/onboarding';
 import { timeThere } from '@/lib/clock';
-import { hexOf } from '@/lib/colours';
+import { hexOf, paint } from '@/lib/colours';
+import { meaningOf } from '@/lib/moods';
 import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { REWARDS, rounds } from '@/lib/streak';
 import { api, pendingCall, skipped, useAction, useLive } from './client';
-import { DatesSheet, SoonCard } from './Dates';
-import { GiftCard, GIFTS, GiveSheet } from './GestureSheets';
+import { FirstVisit, SendSeed } from './FirstVisit';
 import { useWords } from './language';
+import { DatesSheet, SoonCard } from './Dates';
+import { GuideSheet } from './Guide';
+import { GiftCard, GIFTS, GiveSheet } from './GestureSheets';
 import { NoteSheet, readAloud } from './NoteSheet';
-import { Rich } from './Rich';
 import { PlantStage } from './PlantStage';
 import type { SceneInput, Splash, Touched } from './plant3d/scene';
 import { PlaceSheet } from './PlaceSheet';
 import { ReminderInvite, RemindersSheet } from './Reminders';
+import { LetterSheet } from './LetterSheet';
 import { CallSheet, FlowersSheet, ListenSheet, LogSheet, PeopleSheet, TalkSheet, VoiceNote, VoiceSheet } from './sheets';
 import { StorySheet, TellSheet } from './StorySheets';
+import { Opening } from './Splash';
 import { StreakSheet, earned } from './Streak';
 import { Icon } from './ui';
 import { usePlantVoice } from './usePlantVoice';
 import { usePush } from './usePush';
 
-type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'give' | 'streak' | 'dates' | 'reminders' | 'place';
+type Open = null | 'call' | 'log' | 'people' | 'flowers' | 'note' | 'voice' | 'listen' | 'talk' | 'tell' | 'letter' | 'give' | 'streak' | 'dates' | 'reminders' | 'place' | 'guide';
 
 export function PlantScreen({ id }: { id: string }) {
   const { data: v, error, refresh } = useLive<PlantView>(`plants/${id}`);
@@ -34,6 +38,7 @@ export function PlantScreen({ id }: { id: string }) {
   /** Who a call is for, and what to ask them. */
   const [calling, setCalling] = useState<{ id: string | null; ask: string }>({ id: null, ask: '' });
   const [giveTo, setGiveTo] = useState<string | null>(null);
+  const [inviting, setInviting] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [calledId, setCalledId] = useState<string | null>(null);
   const setCalled = (who: string | null) => { setCalledId(who); pendingCall.set(id, who); };
@@ -43,8 +48,8 @@ export function PlantScreen({ id }: { id: string }) {
   const [playing, setPlaying] = useState<string[]>([]);
   const [, redraw] = useState(0);
   const act = useAction();
+  const { lang, t, tr, time } = useWords();
   const push = usePush();
-  const { t, tr, lang } = useWords();
   // The plant stands clear of whatever it is saying, however long that is.
   const [heading, setHeading] = useState(205);
   const watching = useRef<ResizeObserver | null>(null);
@@ -92,20 +97,21 @@ export function PlantScreen({ id }: { id: string }) {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(''), 5000);
-    return () => clearTimeout(timer);
+    const t = setTimeout(() => setToast(''), 5000);
+    return () => clearTimeout(t);
   }, [toast]);
 
+  if (!v && !error) return <Opening>{t('Opening your plant')}</Opening>;
   if (!v)
     return (
       <main className="house"><div className="floor" style={{ paddingTop: 40 }}><div className="stack">
-        {error ? (
+        {error && (
           <>
-            <h1>{error.status === 404 ? t('This plant is not on this phone') : t('The plant could not load')}</h1>
+            <h1>{t(error.status === 404 ? 'This plant is not on this phone' : 'The plant could not load')}</h1>
             <p>{error.status === 404 ? t('A plant opens only on the phone that accepted its seed. Ask for a new link to use this one.') : error.message}</p>
             <Link className="btn main" href="/">{t('Go to Thulir')}</Link>
           </>
-        ) : <p role="status">{t('Opening your plant')}</p>}
+        )}
       </div></div></main>
     );
 
@@ -113,7 +119,7 @@ export function PlantScreen({ id }: { id: string }) {
   const others = v.people.filter((p) => p.id !== v.me.id && p.status !== 'left');
   const called = others.some((p) => p.id === calledId) ? calledId : null;
   const only = v.circle === 'pair' ? others[0] : undefined;
-  const close = () => { setOpen(null); setStory(null); };
+  const close = () => { setOpen(null); setStory(null); setInviting(null); };
   const call = (who: string | null = null, ask = '') => { setStory(null); setCalling({ id: who, ask }); setOpen('call'); };
 
   const log = (kind: Kind, withId: string) =>
@@ -160,17 +166,23 @@ export function PlantScreen({ id }: { id: string }) {
 
   const near = others.find((p) => p.id === (newVoices[0]?.from ?? newStories[0]?.by) && p.clock !== null) ?? others.find((p) => p.clock !== null);
   const there = near ? timeThere(near.clock!, Date.now()) : null;
-  const say = v.plant.say;
-  const means = say.tongue === 'ta' ? meaningOf(say.id, lang) : null;
   const opened = v.stories.find((x) => x.id === story);
   const askPush = (push.state === 'off' || push.state === 'install') && !skipped.has('push') && v.flowers.length > 0;
-  const quiet = !request && !called && !confirm && !newVoices.length && !newStories.length && !used[0];
+  // Somebody has joined, and nothing has grown yet: say once what the three buttons are for.
+  const newHere = !request && !v.sample && !v.flowers.length && others.some((p) => p.status === 'active') && !skipped.has(`welcome:${id}`);
+  const say: { id: string; tongue: string; text: string; means: string | null } = newHere ? { id: 'welcome', tongue: lang, text: t(GREETING), means: null } : v.plant.say;
+  // The Tamil lines come with a meaning, in the language this person reads.
+  const means = say.id !== 'welcome' && say.tongue === 'ta' ? meaningOf(say.id, lang) : say.means;
+  const quiet = !newHere && !request && !called && !confirm && !newVoices.length && !newStories.length && !used[0];
 
   return (
-    <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light} data-place={v.me.place}>
+    <main className="house split plant-page" data-stage={v.plant.stage} data-light={there?.light} data-place={v.me.place}
+      style={paint(hexOf(v.people.find((p) => p.id === v.me.id)?.colour ?? '')) as React.CSSProperties}>
       <section className="wall" data-testid="wall">
         <div className="wall-head">
           <h1>{v.sample ? tr(v.name) : v.name}</h1>
+          <button className="round speak" onClick={() => voice.speak(say)} aria-label={t(voice.speaking ? 'Stop the plant' : 'Hear the plant')}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
+          <button className="round" onClick={() => setOpen('guide')} aria-label={t('How to use Thulir')}><Icon name="help" /></button>
           <button className="round" onClick={() => setOpen('people')} aria-label={t('People and settings')}><Icon name="people" /></button>
         </div>
         <div className="says" ref={bubble}>
@@ -178,27 +190,28 @@ export function PlantScreen({ id }: { id: string }) {
             <span lang={say.tongue} className="line">{say.text}</span>
             {means && <span className="means">{means}</span>}
           </p>
-          <button className="round" onClick={() => voice.speak(say)} aria-label={voice.speaking ? t('Stop the plant') : t('Hear the plant')}><Icon name={voice.speaking ? 'stop' : 'sound'} /></button>
         </div>
         <LivePlant v={v} heading={heading} splash={splash} light={there?.light} loudness={loudness}
-          onTouch={(x) => { if (x.kind === 'pot') voice.speak(say); else if (x.kind === 'charm') setStory(x.id); }} />
+          onTouch={(t) => { if (t.kind === 'pot') voice.speak(say); else if (t.kind === 'charm') setStory(t.id); }} />
       </section>
 
       <section className="floor">
         <div className="stack">
-          {error && <p className="error" role="alert">{t('Not up to date.')} {error.message}</p>}
+          {error && <p className="error stale" role="alert"><Icon name="offline" /><span><strong>{t('Not up to date.')}</strong> {error.message}</span></p>}
           {voice.failed && <p className="error" role="alert">{t('The plant’s voice could not play. Check your connection and tap again.')}</p>}
-          {there && (
-            <p className="there" data-testid="there"><Icon name="clock" /><span><Rich>{t('It’s **{time}** for {name}.', { time: tr(there.time), name: near!.name! })}</Rich> {there.good ? t('A good time to call.') : t('A voice note can wait for the morning.')}</span></p>
+          {there && !newHere && (
+            <p className="there" data-testid="there"><strong>{t('{time} for {name}', { time: time(there.time), name: near!.name! })}</strong> <span>{t(there.good ? 'A good time to call.' : 'A voice note can wait for the morning.')}</span></p>
           )}
+
+          {newHere && <FirstVisit onGuide={() => setOpen('guide')} onDone={() => { skipped.add(`welcome:${id}`); voice.stop(); redraw((n) => n + 1); }} />}
 
           {request && (
             <div className="paper" data-testid="request">
               <h2>{t('Is this {name}?', { name: request.invitedAs! })}</h2>
-              <p>{request.name === request.invitedAs ? t('Someone accepted the seed you sent to {name}.', { name: request.invitedAs! }) : t('Someone accepted the seed you sent to {name} and goes by “{other}”.', { name: request.invitedAs!, other: request.name! })} {t('Check with them if you are not sure. They can see nothing until you say yes.')}</p>
+              <p>{t('Someone accepted the seed you sent to {name}. Check with them if you are not sure. They can see nothing until you say yes.', { name: request.invitedAs! })}{request.name !== request.invitedAs && ` ${t('They go by “{name}”.', { name: request.name! })}`}</p>
               <div className="row">
                 <button className="btn main" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: true }, t('{name} has joined.', { name: request.name! }))}>{t('Yes, let them in')}</button>
-                <button className="btn line" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: false }, t('They were not let in. Send a new link when you are ready.'))}>{t('No')}</button>
+                <button className="btn line" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: false }, 'They were not let in. Send a new link when you are ready.')}>{t('No')}</button>
               </div>
             </div>
           )}
@@ -240,9 +253,9 @@ export function PlantScreen({ id }: { id: string }) {
 
           {newStories.map((x) => (
             <div className="paper" key={x.id} data-testid="story">
-              <h2>{t('{name} told you a story', { name: name(x.by) })}</h2>
-              <p className="storied"><span lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</span><span className="soft">{x.seconds ? `${t('{n} seconds', { n: x.seconds })}, ` : ''}{t('in {language}', { language: tr(x.language) })}</span></p>
-              <button className="btn main" onClick={() => setStory(x.id)}><Icon name="sound" />{t('Hear {name}', { name: name(x.by) })}</button>
+              <h2>{t(x.kind === 'letter' ? '{name} shared an old letter' : '{name} told you a story', { name: name(x.by) })}</h2>
+              <p className="storied"><span lang={x.language === 'Tamil' ? 'ta' : undefined}>{x.title}</span><span className="soft">{x.seconds ? `${t('{n} seconds', { n: x.seconds })}, ` : ''}{x.kind === 'letter' && x.writer ? t('{name}’s handwriting, in {language}', { name: v.sample ? tr(x.writer) : x.writer, language: tr(x.language) }) : t('in {language}', { language: tr(x.language) })}</span></p>
+              <button className="btn main" onClick={() => setStory(x.id)}><Icon name={x.kind === 'letter' ? 'letter' : 'sound'} />{x.kind === 'letter' ? t('Open the letter') : t('Hear {name}', { name: name(x.by) })}</button>
             </div>
           ))}
 
@@ -261,7 +274,7 @@ export function PlantScreen({ id }: { id: string }) {
             <div className="paper" data-testid="next">
               <h3>{used[0].about ? t('Something to ask {name}', { name: name(used[0].about) }) : t('For next time')}</h3>
               <p className="ask">{used[0].question}</p>
-              <button className="btn main" onClick={() => call(used[0]!.about, used[0]!.question!)}><Icon name="call" />{t('Call {name}', { name: name(used[0].about) })}</button>
+              <button className="btn main" onClick={() => call(used[0]!.about, used[0]!.question!)}><Icon name="call" />Call {name(used[0].about)}</button>
               <div className="row">
                 <button className="btn line small" onClick={() => act.run(async () => setToast((await readAloud(used[0]!.id, used[0]!.question!)) ?? ''))} disabled={act.busy}><Icon name="sound" />{t('Read aloud')}</button>
                 <button className="btn line small" onClick={() => setOpen('note')}>{t('See your notes')}</button>
@@ -279,7 +292,7 @@ export function PlantScreen({ id }: { id: string }) {
           {act.error && <p className="error" role="alert">{act.error}</p>}
 
           {invitee && !request ? (
-            <button className="btn main" onClick={() => setOpen('people')}>{t('Send {name} the seed', { name: invitee.name! })}</button>
+            <SendSeed name={invitee.name ?? ''} onSend={() => { setInviting(invitee.id); setOpen('people'); }} />
           ) : quiet && others.length > 0 && (
             <div className="paper" data-testid="start">
               <h2>{only ? t('Say something to {name}', { name: only.name! }) : t('Say something to someone here')}</h2>
@@ -296,7 +309,7 @@ export function PlantScreen({ id }: { id: string }) {
 
           <nav className="tiles" aria-label={t('More')}>
             <button className="tile" onClick={() => { setGiveTo(null); setOpen('give'); }} disabled={!others.length}><strong>{t('Leave something')}</strong><span>{t('Thank you, sorry or a gift')}</span></button>
-            <button className="tile" onClick={() => setOpen('note')} disabled={!others.length}><strong>{waiting ? t('Finish your note') : t('Note to yourself')}</strong><span>{t('What to ask next time')}</span></button>
+            <button className="tile" onClick={() => setOpen('note')} disabled={!others.length}><strong>{t(waiting ? 'Finish your note' : 'Note to yourself')}</strong><span>{t('What to ask next time')}</span></button>
             <button className="tile" onClick={() => setOpen('streak')} data-testid="streak">
               <strong>{v.streak.count ? t('{rounds} in a row', { rounds: tr(rounds(v.streak.count, v.rhythm)) }) : t('Start a streak')}</strong>
               <span>{v.streak.count && !v.streak.safe && !v.streak.held ? (v.streak.daysLeft ? t('{n} days left to talk', { n: v.streak.daysLeft + 1 }) : t('Ends tonight')) : t('Rewards')}</span>
@@ -305,11 +318,11 @@ export function PlantScreen({ id }: { id: string }) {
               <strong>{t('Special days')}</strong>
               <span>{v.dates[0] ? t('{name} next', { name: tr(v.dates[0].name) }) : t('Add a birthday')}</span>
             </button>
-            <button className="tile" onClick={() => setOpen('reminders')}><strong>{t('Reminders')}</strong><span>{push.state === 'on' ? t('On for this phone') : t('Off for this phone')}</span></button>
+            <button className="tile" onClick={() => setOpen('reminders')}><strong>{t('Reminders')}</strong><span>{t(push.state === 'on' ? 'On for this phone' : 'Off for this phone')}</span></button>
             <button className="tile" onClick={() => { scrollTo({ top: 0 }); setOpen('place'); }}><strong>{t('Move the plant')}</strong><span>{t(PLACES[v.me.place].name)}</span></button>
           </nav>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <button className="link" onClick={() => setOpen('flowers')}>{t('All your flowers')} ({v.flowers.length})</button>
+            <button className="link" onClick={() => setOpen('flowers')}>{t('All your flowers ({n})', { n: v.flowers.length })}</button>
             <Link className="link" href="/">{t('Your plants')}</Link>
           </div>
 
@@ -344,12 +357,14 @@ export function PlantScreen({ id }: { id: string }) {
       {open === 'call' && <CallSheet people={others} start={calling.id} ask={calling.ask} onClose={close} onCalled={(mid) => { setCalled(mid); close(); scrollTo({ top: 0 }); }} onVoice={sendVoice} />}
       {open === 'listen' && <ListenSheet v={v} refresh={refresh} onStory={setStory} onTell={() => setOpen('tell')} onClose={close} />}
       {open === 'talk' && <TalkSheet people={others} waiting={!!waiting} onClose={close} onPick={(x) => { if (x === 'voice') return sendVoice(null); setGiveTo(null); setOpen(x); }} />}
+      {open === 'guide' && <GuideSheet onClose={close} />}
       {open === 'tell' && <TellSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
+      {open === 'letter' && <LetterSheet v={v} people={others} onClose={close} refresh={refresh} onDone={(m) => { close(); setToast(m); scrollTo({ top: 0 }); }} />}
       {open === 'give' && <GiveSheet v={v} people={others} to={giveTo} onClose={close} refresh={refresh} onSent={(m, to) => { setToast(m); if (to) sendVoice(to); else close(); }} />}
       {open === 'voice' && <VoiceSheet v={v} people={others} to={voiceTo} onClose={close} refresh={refresh} onInvite={() => setOpen('people')}
         onSent={(r, who) => { close(); setToast(t(r.result === 'grew' ? 'Sent to {name}. One new leaf.' : 'Sent to {name}.', { name: who })); }} />}
       {open === 'log' && <LogSheet people={others} busy={act.busy} error={act.error} onClose={close} onLog={log} />}
-      {open === 'people' && <PeopleSheet v={v} onClose={close} refresh={refresh} />}
+      {open === 'people' && <PeopleSheet v={v} start={inviting} onClose={close} refresh={refresh} />}
       {open === 'flowers' && <FlowersSheet v={v} onClose={close} />}
       {open === 'note' && <NoteSheet v={v} people={others} start={waiting ?? null} onClose={close} refresh={refresh} />}
       {open === 'streak' && <StreakSheet v={v} onClose={close} />}
@@ -371,10 +386,13 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
   const who = (id: string) => (id === v.me.id ? t('you') : (v.people.find((p) => p.id === id)?.name ?? t('someone who was here')));
   const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const open = v.flowers.filter((f) => f.open).length;
+  const told = v.stories.filter((x) => x.kind !== 'letter');
+  const letters = v.stories.length - told.length;
   const title =
     `${v.sample ? tr(v.name) : v.name}, ${t(v.plant.stage)}. ${t('{n} leaves', { n: v.people.reduce((s, p) => s + p.leaves, 0) })}, ` +
     `${t(open === 1 ? '{n} flower' : '{n} flowers', { n: open })}${v.plant.flowersShown ? '' : `, ${t('closed for now')}`}, ${t('{n} in bud', { n: v.flowers.length - open })}.` +
-    (v.stories.length ? ` ${t(v.stories.length === 1 ? '{n} story hanging as fruit.' : '{n} stories hanging as fruit.', { n: v.stories.length })}` : '');
+    (told.length ? ` ${t(told.length === 1 ? '{n} story hanging as fruit.' : '{n} stories hanging as fruit.', { n: told.length })}` : '') +
+    (letters ? ` ${t(letters === 1 ? '{n} old letter tied to a branch.' : '{n} old letters tied to a branch.', { n: letters })}` : '');
   const describe = (x: Touched) => {
     if (x.kind === 'flower') {
       const f = v.flowers.find((y) => y.id === x.id);
@@ -400,7 +418,7 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
       heading={heading}
       place={v.me.place}
       rewards={earned(v.streak.best)}
-      charms={v.stories.map((x) => ({ id: x.id, memberId: x.by }))}
+      charms={v.stories.map((x) => ({ id: x.id, memberId: x.by, kind: x.kind }))}
       gifts={v.gestures.map((x) => ({ id: x.id, kind: x.kind }))}
       stage={v.plant.stage}
       mood={v.plant.mood}
@@ -417,8 +435,8 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
 }
 
 function Check({ who, save, done }: { who: string; save: (b: object) => Promise<unknown>; done: () => void }) {
-  const [step, setStep] = useState<'glad' | 'anyway'>('glad');
   const { t } = useWords();
+  const [step, setStep] = useState<'glad' | 'anyway'>('glad');
   const act = useAction();
   const answer = (b: object, next: () => void) => act.run(async () => { await save(b); next(); });
   return (
@@ -430,7 +448,7 @@ function Check({ who, save, done }: { who: string; save: (b: object) => Promise<
         {[true, false].map((yes) => (
           <button key={String(yes)} className="btn line" disabled={act.busy}
             onClick={() => step === 'glad' ? answer({ glad: yes }, () => setStep('anyway')) : answer({ wouldHave: yes }, done)}>
-            {yes ? t('Yes') : t('No')}
+            {t(yes ? 'Yes' : 'No')}
           </button>
         ))}
       </div>

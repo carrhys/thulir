@@ -6,6 +6,7 @@ import * as g from '@/lib/gestures';
 import * as push from '@/lib/push';
 import * as r from '@/lib/reminders';
 import * as s from '@/lib/service';
+import { spokenPage } from '@/lib/spoken';
 import * as t from '@/lib/stories';
 
 export const dynamic = 'force-dynamic';
@@ -43,12 +44,17 @@ export const GET = (req: Request, ctx: Ctx) =>
   guarded(async () => {
     const [a, b, c, d, e] = (await ctx.params).path;
     const db = await getDb();
+    if (a === 'spoken' && b && c && !d) return sound(req, await spokenPage(db, b, c));
     const device = await s.deviceFor(db, (await cookies()).get(COOKIE)?.value);
     if (a === 'plants' && !b) return json(await s.listPlants(db, device));
     if (a === 'plants' && b && !c) return json(await s.viewPlant(db, device, b));
     if (a === 'plants' && b && c === 'stories' && d) {
       if (!e) return json(await t.openStory(db, device, b, d));
-      if (e === 'audio' || e === 'reading') return sound(req, await t.storyAudio(db, device, b, d, e === 'reading'));
+      if (e === 'audio' || e === 'reading' || e === 'own') return sound(req, await t.storyAudio(db, device, b, d, e));
+      if (e === 'photo') {
+        const page = await t.storyAudio(db, device, b, d, e);
+        return new Response(new Uint8Array(page.bytes), { headers: { 'content-type': page.type, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } });
+      }
     }
     if (a === 'invites' && b && !c) return json(await s.viewInvite(db, device, b));
     if (a === 'invites' && b && c === 'voice') return sound(req, await s.inviteVoice(db, b));
@@ -86,6 +92,8 @@ export const POST = (req: Request, ctx: Ctx) =>
     const form = isForm ? await req.formData() : null;
     const audio = form?.get('audio');
     const voice = audio instanceof Blob ? { bytes: new Uint8Array(await audio.arrayBuffer()), type: audio.type } : null;
+    const picture = form?.get('photo');
+    const photo = picture instanceof Blob ? new Uint8Array(await picture.arrayBuffer()) : null;
     const body = form ? Object.fromEntries([...form].filter(([, x]) => typeof x === 'string')) as Record<string, unknown> : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
 
     if (a === 'plants' && !b) return json(await s.createPlant(db, device, body), 201);
@@ -114,6 +122,12 @@ export const POST = (req: Request, ctx: Ctx) =>
       if (c === 'gestures' && !d) return json(await g.sendGesture(db, device, b, body), 201);
       if (c === 'gestures' && d && e === 'seen') return json(await g.seeGesture(db, device, b, d));
       if (c === 'gestures' && d && e === 'away') return json(await g.putAway(db, device, b, d));
+      if (c === 'page' && !d) return json(await t.readPage(db, device, b, body, photo));
+      if (c === 'letters' && !d) {
+        const made = await t.addLetter(db, device, b, body, photo);
+        after(() => t.prepareStory(db, made.id));
+        return json(made, 201);
+      }
       if (c === 'stories' && !d) {
         const made = await t.addStory(db, device, b, body, voice);
         // The English is made ready while the storyteller puts the phone down.
@@ -130,7 +144,7 @@ export const POST = (req: Request, ctx: Ctx) =>
         }
         if (e === 'translate') return json(await t.translate(db, device, b, d));
         if (e === 'correct') return json(await t.correct(db, device, b, d, body));
-        if (e === 'read') return json(await t.read(db, device, b, d));
+        if (e === 'read') return json(await t.read(db, device, b, d, body.own === true));
         if (e === 'delete') return json(await t.removeStory(db, device, b, d));
       }
       if (c === 'mood') return json(await r.tryMood(db, device, b, body));

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWords } from './language';
+import { useWait } from './ready';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -33,6 +34,7 @@ export function useLive<T>(path: string, every = 3000) {
   const [error, setError] = useState<ApiError | null>(null);
   const { tr } = useWords();
   const latest = useRef(0);
+  useWait(!data && !error);
   const refresh = useCallback(async () => {
     const mine = ++latest.current;
     try {
@@ -128,6 +130,11 @@ const store = {
       /* Private browsing: the value is simply not remembered. */
     }
   },
+};
+/** Who the introduction was tried with, for the form that follows. It stays out of the address, and so out of server logs. */
+export const meant = {
+  get: () => store.get('thulir:meant'),
+  set: (name: string) => store.set('thulir:meant', name),
 };
 export const skipped = {
   has: (key: string) => store.get(`thulir:skip:${key}`) === '1',

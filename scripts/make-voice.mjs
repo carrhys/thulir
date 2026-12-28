@@ -7,6 +7,7 @@ import { registerHooks } from 'node:module';
 // The app's own files import each other without the .ts that Node wants.
 registerHooks({ resolve: (name, ctx, next) => next(/^\.\.?\/[^.]*$/.test(name) ? `${name}.ts` : name, ctx) });
 const { SCRIPTS } = await import('../lib/moods.ts');
+const { HELLO } = await import('../lib/words/onboarding.ts');
 const { SAMPLE_STORY } = await import('../lib/samples.ts');
 
 const key = process.env.SARVAM_API_KEY?.trim();
@@ -30,5 +31,7 @@ for (const s of SCRIPTS) {
   for (const [tongue, language_code] of [['ta', 'ta-IN'], ['en', 'en-IN']])
     await make(s.id, `public/voice/${s.id}.${tongue}.mp3`, { text: s[tongue], language_code, speaker: 'ritu', pace: calm ? 0.95 : 1, temperature: calm ? 0.6 : 0.9 });
 }
+for (const [tongue, text] of Object.entries(HELLO))
+  await make('welcome', `public/voice/welcome.${tongue}.mp3`, { text, language_code: `${tongue}-IN`, speaker: 'ritu', pace: 0.95, temperature: 0.6 });
 await make('jasmine', `public${SAMPLE_STORY.url}`, { text: SAMPLE_STORY.words, language_code: 'ta-IN', speaker: 'simran', pace: 0.9 });
 await make('jasmine', `public${SAMPLE_STORY.english.url}`, { text: SAMPLE_STORY.english.words, language_code: 'en-IN', speaker: 'kavitha', pace: 0.95 });

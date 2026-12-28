@@ -1,4 +1,8 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { openEmbedded } from '@/lib/db';
+import { spokenPage } from '@/lib/spoken';
+import { SPOKEN } from '@/lib/words/spoken';
+import { timeThere } from '@/lib/clock';
 import { LANGS, PARTS, firstLang, translate, type Words } from '@/lib/words';
 
 const SCRIPT = { ta: /[\u0B80-\u0BFF]/, hi: /[\u0900-\u097F]/ };
@@ -25,4 +29,29 @@ it('translates what the server says, with the numbers kept, and leaves the unkno
   expect(translate('ta', 'Keep your name under 30 characters.')).toContain('30');
   expect(translate('ta', 'Some new message.')).toBe('Some new message.');
   expect(translate('en', 'Enter your name.')).toBe('Enter your name.');
+});
+
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it('can say every part of the day in every language', () => {
+  for (let h = 0; h < 24; h++) {
+    const [, ...part] = timeThere(h * 60, 0).time.split(' ');
+    expect(Object.keys(PARTS)).toContain(`{clock} ${part.join(' ')}`);
+  }
+});
+
+it('records the spoken invitation once for each language, and only pages it knows', async () => {
+  const db = await openEmbedded();
+  vi.stubEnv('SARVAM_API_KEY', '');
+  await expect(spokenPage(db, 'invitation', 'ta')).rejects.toThrow(/not connected/);
+  vi.stubEnv('SARVAM_API_KEY', 'test');
+  const said: any[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_: string, init: { body: string }) => {
+    said.push(JSON.parse(init.body));
+    return Response.json({ audios: [Buffer.from('mp3').toString('base64')] });
+  }));
+  for (let i = 0; i < 3; i++) expect(Buffer.from((await spokenPage(db, 'invitation', 'ta')).bytes).toString()).toBe('mp3');
+  expect(said).toHaveLength(1);
+  expect(said[0]).toMatchObject({ language_code: 'ta-IN', text: SPOKEN.invitation.ta });
+  for (const [page, lang] of [['invitation', 'fr'], ['toString', 'ta'], ['anything', 'en']]) await expect(spokenPage(db, page!, lang!)).rejects.toThrow(/Not found/);
 });

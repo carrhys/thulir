@@ -42,9 +42,17 @@ const appa = await phone('appa');
 
 await kavi.goto(URL_);
 await snap(kavi, 'home');
-await kavi.getByRole('link', { name: 'Plant a seed' }).click();
+// The introduction, tried with the person it will be planted with.
+await tap(kavi, 'Appa');
+await tap(kavi, 'We talked');
+await tap(kavi, 'Appa says yes');
+await snap(kavi, 'introduction');
+await tap(kavi, 'Let three quiet weeks pass');
+await tap(kavi, 'Wake it up');
+await kavi.getByRole('link', { name: 'Plant a seed with Appa' }).click();
 await kavi.getByLabel('Your name').fill('Kavi');
-await kavi.getByLabel('Who do you want to grow it with?').fill('Appa');
+assert.equal(await kavi.getByLabel('Who do you want to grow it with?').inputValue(), 'Appa');
+await kavi.getByText('More choices').click();
 await kavi.getByLabel('Name your plant').fill('Appa and me');
 await kavi.getByLabel(/demo plant/).check();
 await snap(kavi, 'create');
@@ -53,7 +61,6 @@ await words(kavi, 'Freshly planted');
 await snap(kavi, 'new-plant');
 
 await tap(kavi, 'Send Appa the seed');
-await tap(kavi, 'Send the seed');
 await tap(kavi, 'Record a message');
 await kavi.waitForTimeout(1500);
 await tap(kavi, 'Stop recording');
@@ -71,7 +78,11 @@ await appa.getByRole('heading', { name: 'Your seed is planted' }).waitFor();
 await kavi.getByTestId('request').waitFor();
 await snap(kavi, 'is-this-appa');
 await tap(kavi, 'Yes, let them in');
+await words(appa, 'Hello! I am your plant');
+await snap(appa, 'welcome');
+await tap(appa, 'Got it');
 await words(appa, 'Freshly planted');
+await tap(kavi, 'Got it');
 
 // Appa tells a story in Tamil. Kavi hears Appa's voice, then the same story in English.
 await tap(appa, 'Talk');
@@ -84,6 +95,8 @@ await tap(appa, 'Stop recording');
 await tap(appa, 'Use this one');
 await appa.getByRole('heading', { name: 'Is this what you said?' }).waitFor();
 console.log('written out:', await appa.getByLabel('Your story').inputValue());
+// Without a Sarvam key nothing is written out, so the storyteller types it.
+if (!(await appa.getByLabel('Your story').inputValue())) await appa.getByLabel('Your story').fill('ஆத்தங்கரையில மாம்பழம் சாப்பிட்டோம்.');
 await snap(appa, 'story-words');
 await tap(appa, 'Share with Kavi');
 await appa.getByText('Only Kavi can hear it').waitFor();
@@ -92,11 +105,11 @@ await kavi.evaluate(() => scrollTo(0, 0));
 await snap(kavi, 'story-fruit');
 await tap(kavi, 'Hear Appa');
 await kavi.getByRole('heading', { name: 'Appa’s own voice, in Tamil' }).waitFor();
-await kavi.getByLabel('Hear Appa').evaluate((a) => a.play());
+await kavi.getByRole('button', { name: 'Play: Appa’s story' }).click();
 const narration = kavi.getByTestId('narration');
 const began = Date.now();
 await narration.getByRole('button', { name: 'Hear it in English' }).click();
-await narration.locator('audio').waitFor({ timeout: 40000 });
+await narration.locator('audio').waitFor({ state: 'attached', timeout: 40000 });
 console.log(`narrated in ${((Date.now() - began) / 1000).toFixed(1)} s:`, await narration.locator('p').first().innerText());
 await kavi.waitForFunction(() => document.querySelector('[data-testid=narration] audio').duration > 1);
 await snap(kavi, 'story-in-english');
@@ -169,7 +182,7 @@ await player.evaluate(async (a) => { await a.play(); });
 await appa.waitForFunction(() => document.querySelector('[data-testid=voice] audio').currentTime > 0.5);
 await appa.waitForTimeout(4000); // the plant refreshes; the note being played stays put
 assert.equal(await player.count(), 1);
-await player.scrollIntoViewIfNeeded();
+await appa.getByTestId('voice').scrollIntoViewIfNeeded();
 await snap(appa, 'voice-played');
 await appa.reload();
 await words(appa, /Happy|new bud/);

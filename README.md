@@ -32,7 +32,7 @@ To see two people join, open the invitation link in a second browser or a privat
 | Command | What it does |
 |---|---|
 | `npm test` | Tests the plant's rules, invitations, privacy and daily limits |
-| `npm run check:sarvam` | Makes one real call to each Sarvam product |
+| `npm run check:sarvam` | Makes one real call to each Sarvam product. Add `-- photo.jpg ta-IN` to have Vision read a page of your own |
 | `npm run build && npm start`, then `node scripts/walkthrough.mjs` | Drives two browsers through the whole journey and saves pictures |
 | The same, then `node scripts/walk-reminders.mjs` | Streaks, special days, the plant's moods and a notification |
 | `node scripts/make-voice.mjs` | Records the plant's lines again after one is changed |
@@ -47,7 +47,15 @@ The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and fl
 
 ## Languages on screen
 
-People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing.
+People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. The invitation, the introduction, and everything needed in the first weeks (the cards on the plant, Listen, Talk, Call, and telling the plant), recording a story, and the guide are in all three. Opening a story, letters, notes, gifts, special days, streaks and reminders are still in English.
+
+## The first visit
+
+- **How to use Thulir.** The question mark on the plant's page opens a four-step guide at any time, which can also be read aloud. It is on the invitation too.
+- **Opening.** The floor's kolam draws itself in one unbroken line while the app loads, then lies down on the plant's floor. It is part of the first page the server sends, leaves as soon as the page is ready, and is not shown again while moving around the app.
+- **Trying the plant.** A new visitor picks someone they have been meaning to call and grows a pretend plant with them in five taps, on the same 3D plant and rules as the real one. The form that follows already has that person's name, which stays on the phone.
+- **Hearing the invitation.** Someone who finds reading hard can have the page explained aloud in their language. **Bulbul** says it once and the recording is kept. If Sarvam cannot be reached, the phone's own voice says it.
+- **Joining.** The first time someone sees a plant they have joined, it greets them aloud in Tamil, Hindi or English (**Bulbul**), and a card says what Listen, Talk and Call do.
 
 ## How Sarvam is used
 
@@ -57,6 +65,17 @@ People can read Thulir in Tamil, Hindi or English, each on their own phone. It s
 2. **Sarvam 105B** (`sarvam-105b`) translates it into English, or into Tamil if it was told in English. It is told to keep words such as Thatha and Akka. In our one test story, the two dedicated translation models we tried each got a family word wrong and 105B did not.
 3. **Sarvam 105B** then suggests one question. The server shows it only if the words it says it relied on are really in the story.
 4. **Bulbul** (`bulbul:v3`) narrates the translation. Translation and narration are made once and saved, so each story costs little however often it is heard. Anyone who can hear it can correct the translation.
+
+### Old letters
+
+A letter, recipe or note in someone's handwriting can hang on the plant beside the stories.
+
+1. The phone shrinks the photo and leaves out where it was taken.
+2. **Sarvam Vision** (`sarvam-vision-v1`, in its handwriting mode) reads the page. Its descriptions of pictures and signatures are dropped, because nobody wrote them.
+3. The person checks the words against the page. Nothing is saved or shared before that.
+4. **Bulbul** reads the letter aloud in its own language, clearly marked as an AI voice, and **Sarvam 105B** translates it and suggests a question, as for stories.
+
+Letters are private in the same way as stories: only the people chosen can open one or know it exists.
 
 ### The plant's voice
 
@@ -127,9 +146,10 @@ Choices made where the brief left a rule open:
 - Notes are private to the phone that made them and shared one at a time.
 - Voice notes between members are stored so the other person can play them. Only the two of them can. They are deleted after 30 days, when either person deletes them, or when either leaves. They are not sent to Sarvam. The sender is not told whether a note was played.
 - Stories are saved until the storyteller removes them or leaves. Only the people the storyteller chose can hear one or know it exists. The recording goes to Sarvam to be written out, and the words to be translated and narrated.
+- An old letter's photo goes to Sarvam to be read, and its words to be translated and read aloud. Sarvam's documents say Document AI data is kept for 8 days. The photo and words stay in THULIR until the person who shared them removes the letter or leaves.
 - Phone numbers, usernames, emails and links stay in the browser that saved them. On phones that let a web page open the contact list, THULIR receives only the one entry the person picks.
 - A phone is recognised by a cookie. That shows which phone it is, not who is holding it, so the person who sent the invitation confirms each new member. Clearing the cookie loses access.
 
 ## Not built yet
 
-Calls inside THULIR, photos and video clips, story languages beyond Tamil and English narration, moving a member to a new phone, and ending a plant together.
+Calls inside THULIR, photo albums and video clips, letters longer than one page, story languages beyond Tamil and English narration, moving a member to a new phone, and ending a plant together.

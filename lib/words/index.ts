@@ -9,8 +9,12 @@
  * The plant's own spoken lines are recordings and live in lib/moods.ts.
  */
 import { errors } from './errors';
+import { firstWeek } from './firstweek';
+import { guide } from './guide';
 import { invitation } from './invitation';
+import { letters } from './letters';
 import { made } from './made';
+import { onboarding } from './onboarding';
 import { plant } from './plant';
 import { reaching } from './reaching';
 import { reminders } from './reminders';
@@ -25,7 +29,7 @@ export const LANGS = [
 export type Lang = (typeof LANGS)[number]['code'];
 export type Words = Record<string, Record<Exclude<Lang, 'en'>, string>>;
 
-export const PARTS = { ...invitation, ...plant, ...reaching, ...telling, ...reminders, ...made, ...errors };
+export const PARTS = { ...invitation, ...onboarding, ...firstWeek, ...guide, ...plant, ...reaching, ...telling, ...letters, ...reminders, ...made, ...errors };
 export type Key = keyof typeof PARTS;
 export type Vars = Record<string, string | number>;
 
