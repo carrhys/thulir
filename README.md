@@ -66,7 +66,7 @@ People can read Thulir in Tamil, Hindi or English, each on their own phone. It s
 1. **Saaras** (`saaras:v4`) writes the story out in the language it was told in, and the storyteller corrects names and family words before sharing.
 2. **Sarvam 105B** (`sarvam-105b`) translates it into English, or into Tamil if it was told in English. It is told to keep words such as Thatha and Akka. In our one test story, the two dedicated translation models we tried each got a family word wrong and 105B did not.
 3. **Sarvam 105B** then suggests one question. The server shows it only if the words it says it relied on are really in the story.
-4. **Bulbul** (`bulbul:v3`) narrates the translation. Translation and narration are made once and saved, so each story costs little however often it is heard. Anyone who can hear it can correct the translation.
+4. **Bulbul** (`bulbul:v4-flash`) narrates the translation, with a storyteller for each language ([`lib/voices.ts`](lib/voices.ts)). Translation and narration are made once and saved, so each story costs little however often it is heard. Anyone who can hear it can correct the translation.
 
 ### Old letters
 

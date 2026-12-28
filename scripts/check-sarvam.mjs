@@ -19,7 +19,7 @@ const call = async (path, body) => {
   return res.json();
 };
 const line = 'அப்பா சொன்னார், மல்லிகை செடி பூத்திருக்கிறது.';
-const spoken = await call('/text-to-speech', { text: line, language_code: 'ta-IN', model: 'bulbul:v3', speaker: 'kavitha' });
+const spoken = await call('/text-to-speech', { text: line, language_code: 'ta-IN', model: 'bulbul:v4-flash', speaker: 'meenakshi_ta_narration' });
 console.log('Bulbul spoke', Buffer.from(spoken.audios[0], 'base64').length, 'bytes');
 
 const form = new FormData();
