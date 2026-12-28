@@ -103,6 +103,7 @@ export function FlowerArt(f: {
   size: number;
   colours: string[];
   special: boolean;
+  more?: number;
   openness: number;
   dryness: number;
   look: Look;
@@ -114,7 +115,7 @@ export function FlowerArt(f: {
   // A closed flower is the same petals folded forward along the stem.
   const spread = (i: number) => (i - (petals - 1) / 2) * (8 + (360 / petals - 8) * o);
   return (
-    <g transform={`translate(${f.x.toFixed(1)} ${f.y.toFixed(1)}) rotate(${(f.turn + 90).toFixed(1)}) scale(${f.size})`}>
+    <g transform={`translate(${f.x.toFixed(1)} ${f.y.toFixed(1)}) rotate(${(f.turn + 90).toFixed(1)}) scale(${f.size * (1 + 0.06 * (f.more ?? 0))})`}>
       {f.special && o > 0.02 &&
         Array.from({ length: petals }, (_, i) => (
           <path key={`b${i}`} d={PETAL} fill={tone(i + 1)} {...edge} transform={`rotate(${spread(i) + (22.5 * o)}) scale(${1.32 * o})`} />
@@ -122,6 +123,11 @@ export function FlowerArt(f: {
       {Array.from({ length: petals }, (_, i) => (
         <path key={i} d={PETAL} fill={tone(i)} {...edge} transform={`rotate(${spread(i).toFixed(1)}) scale(${(0.72 + 0.2 * o).toFixed(2)} ${(0.86 + 0.1 * o).toFixed(2)})`} />
       ))}
+      {o > 0.02 &&
+        Array.from({ length: (f.more ?? 0) * petals }, (_, i) => {
+          const ring = Math.floor(i / petals) + 1;
+          return <path key={`m${i}`} d={PETAL} fill={tone(i + ring)} {...edge} transform={`rotate(${spread(i % petals) + ring * 27 * o}) scale(${(0.86 - ring * 0.17) * o})`} />;
+        })}
       <circle r={7 * o} fill="#f6c02f" />
       <circle r={3 * o} fill="#a8631a" />
       {o < 0.6 && <path d="M-8 -3Q0 -13 8 -3Q6 5 0 6Q-6 5 -8 -3Z" fill={mix(f.look.leaf, f.look.leafDry, f.dryness)} opacity={1 - o / 0.6} />}

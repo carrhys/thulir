@@ -49,7 +49,10 @@ export const firstWeek = {
   'Send a voice note': { ta: 'குரல் செய்தி அனுப்புங்க', hi: 'वॉइस नोट भेजिए' },
 
   // What the plant answers
-  'Already counted today. Come back tomorrow for more.': { ta: 'இன்னைக்குக் கணக்குல சேர்த்தாச்சு. நாளைக்கு மறுபடியும் வாங்க.', hi: 'आज की बात गिनी जा चुकी है। कल फिर आइए।' },
+  'Another talk today! Your flower is growing fuller.': { ta: 'இன்னைக்கு மறுபடியும் பேசிட்டீங்க! உங்க பூ இன்னும் நிறைவா வளருது.', hi: 'आज फिर बात हुई! आपका फूल और भरता जा रहा है।' },
+  'Today’s flower is as full as it can be. Keep talking!': { ta: 'இன்னைக்குப் பூ முழுசா நிறைஞ்சிருக்கு. பேசிட்டே இருங்க!', hi: 'आज का फूल पूरा भर चुका है। ऐसे ही बातें करते रहिए!' },
+  'Another voice note today. The plant is happy.': { ta: 'இன்னைக்கு இன்னொரு குரல் செய்தி. செடிக்கு சந்தோஷம்.', hi: 'आज एक और वॉइस नोट। पौधा ख़ुश है।' },
+  'Watered again. Trying counts every time.': { ta: 'மறுபடியும் தண்ணி ஊத்தியாச்சு. ஒவ்வொரு முயற்சியும் பெரிய விஷயம்.', hi: 'फिर से पानी मिल गया। हर कोशिश मायने रखती है।' },
   'Your colour is in the flower.': { ta: 'உங்க நிறம் பூவுல சேர்ந்தாச்சு.', hi: 'आपका रंग फूल में जुड़ गया।' },
   'Watered. Trying counts.': { ta: 'தண்ணி ஊத்தியாச்சு. கூப்பிட்டதே பெரிய விஷயம்.', hi: 'पानी मिल गया। कोशिश भी मायने रखती है।' },
   'One new leaf.': { ta: 'ஒரு புது இலை.', hi: 'एक नई पत्ती।' },

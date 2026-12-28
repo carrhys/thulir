@@ -7,7 +7,7 @@ import { readStreak } from '@/lib/streak';
 const T0 = Date.UTC(2026, 0, 5, 6);
 const on = (n: number) => new Date(T0 + n * DAY).toISOString().slice(0, 10);
 const ev = (kind: Kind, n: number) => ({ kind, at: T0 + n * DAY, day: on(n) });
-const at = (n: number, events: ReturnType<typeof ev>[], frozen: { from: number; to: number }[] = [], rhythm: 'weekly' | 'monthly' = 'weekly') =>
+const at = (n: number, events: ReturnType<typeof ev>[], frozen: { from: number; to: number }[] = [], rhythm: 'daily' | 'weekly' | 'monthly' = 'weekly') =>
   readStreak({ plantedAt: T0, rhythm, timeZone: 'UTC', events, frozen, now: T0 + n * DAY });
 const talk = (n: number) => ev('conversation', n);
 
@@ -29,6 +29,11 @@ describe('streaks', () => {
   it('remembers the best streak', () => {
     expect(at(60, [talk(0), talk(7), talk(14), talk(50)])).toMatchObject({ count: 1, best: 3 });
   });
+  it('counts days on a daily plant, and a try keeps the streak', () => {
+    expect(at(2, [talk(0), talk(1)], [], 'daily')).toMatchObject({ count: 2, safe: false, daysLeft: 0, lastDay: on(2) });
+    expect(at(3, [talk(0), ev('attempt', 1), talk(2), talk(3), talk(3)], [], 'daily')).toMatchObject({ count: 3, safe: true });
+    expect(at(3, [talk(0), talk(1)], [], 'daily')).toMatchObject({ count: 0, best: 2 });
+  });
   it('follows a slower rhythm', () => {
     expect(at(45, [talk(2), talk(40)], [], 'monthly')).toMatchObject({ count: 2 });
   });
@@ -40,6 +45,9 @@ describe('moods', () => {
     expect(steps).toEqual([null, 'hello', 'sad', 'angry', 'dramatic', 'asleep', 'faded', 'goodbye']);
     for (const r of ['fortnightly', 'monthly'] as const)
       expect(new Set(Array.from({ length: 200 }, (_, d) => stepFor(r, d, true))).size).toBe(8);
+  });
+  it('goes through every mood on a daily plant too', () => {
+    expect([1, 2, 3, 4, 5, 6, 10, 18].map((d) => stepFor('daily', d, true))).toEqual([null, 'hello', 'sad', 'angry', 'dramatic', 'asleep', 'faded', 'goodbye']);
   });
   it('with drama off, speaks on two days only', () => {
     expect(Array.from({ length: 60 }, (_, d) => stepFor('weekly', d, false)).filter(Boolean)).toHaveLength(2);

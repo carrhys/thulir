@@ -12,6 +12,8 @@ import {
   schedule,
   type Kind,
   type PlantEvent,
+  RHYTHMS,
+  MOST_MORE,
   type Rhythm,
   type Span,
   type Stage,
@@ -42,6 +44,10 @@ export interface PlantRow {
   name: string;
   circle: 'pair' | 'family';
   rhythm: Rhythm;
+  /** When a fresh plant last changed rhythm. */
+  rhythm_at: number | null;
+  /** The longest streak under earlier rhythms, so that changing rhythm never takes a reward away. */
+  earned: number;
   time_zone: string;
   planted_at: number;
   demo: boolean;
@@ -72,6 +78,7 @@ interface EventRow {
   by_member: string;
   with_member: string;
   confirmed_at: number | null;
+  more: number;
 }
 interface NoteRow {
   id: string;
@@ -172,7 +179,7 @@ export async function createPlant(db: Db, device: string, body: Record<string, u
   const myName = cleanText(body.myName, 'your name', 30);
   const theirName = cleanText(body.theirName, 'the name of the person you want to invite', 30);
   const circle = oneOf(body.circle, ['pair', 'family'] as const, 'two people or a family');
-  const rhythm = oneOf(body.rhythm, ['weekly', 'fortnightly', 'monthly'] as const, 'how often you hope to talk');
+  const rhythm = oneOf(body.rhythm, RHYTHMS, 'how often you hope to talk');
   const now = Date.now();
   const plantId = id();
   return db.tx(async (q) => {
@@ -377,6 +384,9 @@ async function record(q: Queryable, plant: PlantRow, by: string, other: string, 
     await q.query('update events set confirmed_at = $2 where id = $1', [same.id, now]);
     return { result: 'confirmed' as const, kind, eventId: same.id, leaves: 0 };
   }
+  // Someone who talks all day is never told to come back tomorrow: the day's flower fills out instead.
+  if (isTalk(kind) && (await one(q, 'update events set more = more + 1 where id = $1 and more < $2 returning id', [same.id, MOST_MORE])))
+    return { result: 'fuller' as const, kind, eventId: same.id, leaves: 0 };
   return { result: 'already' as const, kind, eventId: same.id, leaves: 0 };
 }
 
@@ -602,6 +612,21 @@ export async function setPaused(db: Db, device: string, plantId: string, paused:
   });
 }
 
+/** How often this plant hopes to hear from its people. It is one plant, so it changes for everyone in it. */
+export async function setRhythm(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
+  const rhythm = oneOf(body.rhythm, RHYTHMS, 'how often you hope to talk');
+  return db.tx(async (q) => {
+    const { plant, now } = await open(q, plantId, device, true);
+    if (rhythm === plant.rhythm) return { ok: true };
+    const { state, streak } = await stateOf(q, plant, now);
+    // A plant that is awake starts the new rhythm from today, so a quiet week does not turn into sleep.
+    const fresh = state.stage === 'fresh' && state.flowersShown;
+    await q.query('update plants set rhythm = $2, rhythm_at = $3, earned = $4 where id = $1', [
+      plantId, rhythm, fresh ? now : plant.rhythm_at, Math.max(plant.earned, streak.best)]);
+    return { ok: true };
+  });
+}
+
 /** Flowers stay, without a name. The person's notes, voice notes, stories, gifts and answers go with them. */
 export async function leave(db: Db, device: string, plantId: string) {
   return db.tx(async (q) => {
@@ -645,7 +670,7 @@ export async function stateOf(q: Queryable, plant: PlantRow, now: number) {
     'select p.* from pauses p join members m on m.id = p.member_id where m.plant_id = $1 order by from_at', [plant.id]);
   const rows = await q.query<EventRow>('select * from events where plant_id = $1 order by at', [plant.id]);
   const events: PlantEvent[] = rows.map((e) => ({
-    id: e.id, kind: e.kind, at: e.at, day: e.day, by: e.by_member, with: e.with_member, confirmedAt: e.confirmed_at,
+    id: e.id, kind: e.kind, at: e.at, day: e.day, by: e.by_member, with: e.with_member, confirmedAt: e.confirmed_at, more: e.more,
   }));
   const active: Span[] = members.flatMap((m) => {
     if (m.joined_at === null) return [];
@@ -663,7 +688,7 @@ export async function stateOf(q: Queryable, plant: PlantRow, now: number) {
     members,
     pauses,
     events,
-    state: readPlant({ plantedAt: plant.planted_at, rhythm: plant.rhythm, events, active, now }),
+    state: readPlant({ plantedAt: plant.planted_at, rhythm: plant.rhythm, rhythmAt: plant.rhythm_at, events, active, now }),
     streak: readStreak({
       plantedAt: plant.planted_at, rhythm: plant.rhythm, timeZone: plant.time_zone, events, frozen: frozenSpans(active, now), now,
     }),
@@ -732,9 +757,9 @@ export async function viewPlant(db: Queryable, device: string | null, plantId: s
     },
     flowers: state.flowers.map((f) => {
       const e = events.find((x) => x.id === f.eventId)!;
-      return { id: f.eventId, by: e.by, with: e.with, colours: f.members, special: f.special, open: f.open, day: f.day };
+      return { id: f.eventId, by: e.by, with: e.with, colours: f.members, special: f.special, open: f.open, day: f.day, more: f.more };
     }),
-    streak,
+    streak: { ...streak, earned: Math.max(streak.best, plant.earned) },
     dates: upcoming(await datesOf(db, plantId), today, me.id),
     // Only the person who can answer sees that a conversation is waiting.
     toConfirm: events

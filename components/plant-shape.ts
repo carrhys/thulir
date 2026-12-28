@@ -11,6 +11,8 @@ export interface Bloom {
   memberId: string;
   colours: string[];
   special: boolean;
+  /** Further talks that day, 0 to 3. Each adds a ring of petals. */
+  more?: number;
   open: boolean;
 }
 

@@ -11,14 +11,22 @@ export type Kind = 'attempt' | 'voice' | 'conversation' | 'meeting';
 export type Stage = 'fresh' | 'asleep' | 'faded' | 'dry';
 /** The plant itself is cheerful, hopeful or sleepy. The upset faces are played for the reader: see moods.ts. */
 export type Mood = 'cheerful' | 'hopeful' | 'sleepy' | 'sad' | 'angry' | 'dramatic';
-export type Rhythm = 'weekly' | 'fortnightly' | 'monthly';
+export const RHYTHMS = ['daily', 'weekly', 'fortnightly', 'monthly'] as const;
+export type Rhythm = (typeof RHYTHMS)[number];
 
 export const LEAVES: Record<Kind, number> = { attempt: 0, voice: 1, conversation: 3, meeting: 3 };
 
-const PERIOD: Record<Rhythm, number> = { weekly: 7, fortnightly: 14, monthly: 30 };
+/** Further talks on one day that still make that day's flower fuller. */
+export const MOST_MORE = 3;
 
-/** Weekly gives asleep 15, faded 22, dry 36. Other rhythms keep the same proportions. */
+const PERIOD: Record<Exclude<Rhythm, 'daily'>, number> = { weekly: 7, fortnightly: 14, monthly: 30 };
+
+/**
+ * Weekly gives asleep 15, faded 22, dry 36, and longer rhythms keep the same proportions.
+ * Daily has its own days: the same proportions would put a plant to sleep over one busy weekend.
+ */
 export function schedule(rhythm: Rhythm) {
+  if (rhythm === 'daily') return { nudges: [2, 4], asleep: 6, faded: 10, dry: 18 };
   const p = PERIOD[rhythm];
   return { nudges: [p, 2 * p], asleep: 2 * p + 1, faded: 3 * p + 1, dry: 5 * p + 1 };
 }
@@ -32,6 +40,8 @@ export interface PlantEvent {
   by: string;
   with: string;
   confirmedAt: number | null;
+  /** Further talks the same day, up to MOST_MORE. They fill out the flower and earn no leaves. */
+  more?: number;
 }
 
 export interface Span {
@@ -46,6 +56,7 @@ export interface Flower {
   /** One member, or two once the other person has added their colour. */
   members: string[];
   day: string;
+  more: number;
 }
 
 export interface PlantState {
@@ -124,6 +135,8 @@ export function frozenSpans(active: Span[], now: number): Span[] {
 export function readPlant(input: {
   plantedAt: number;
   rhythm: Rhythm;
+  /** When a fresh plant was last given another rhythm. Quiet from before then is not judged by the new one. */
+  rhythmAt?: number | null;
   events: PlantEvent[];
   active: Span[];
   now: number;
@@ -132,6 +145,7 @@ export function readPlant(input: {
   const steps = schedule(rhythm);
   const events = input.events.filter((e) => e.at <= now).sort((a, b) => a.at - b.at);
   const frozen = frozenSpans(input.active, now);
+  const rhythmAt = input.rhythmAt ?? plantedAt;
 
   let anchor = plantedAt;
   let holds: Span[] = [];
@@ -139,7 +153,10 @@ export function readPlant(input: {
   let wokeOn: string | null = null;
 
   const quietAt = (t: number) =>
-    Math.max(0, Math.floor((t - anchor - covered([...holds, ...frozen], anchor, t)) / DAY));
+{
+    const from = t >= rhythmAt ? Math.max(anchor, rhythmAt) : anchor;
+    return Math.max(0, Math.floor((t - from - covered([...holds, ...frozen], from, t)) / DAY));
+  };
   const stageFor = (days: number): Stage =>
     days >= steps.dry ? 'dry' : days >= steps.faded ? 'faded' : days >= steps.asleep ? 'asleep' : 'fresh';
 
@@ -162,12 +179,14 @@ export function readPlant(input: {
     flowers.push({
       eventId: e.id,
       special: e.kind === 'meeting',
-      open: confirmed || now >= e.at + BUD_OPENS_AFTER,
+      // A second talk the same day opens it at once, so the day's talking shows.
+      open: confirmed || (e.more ?? 0) > 0 || now >= e.at + BUD_OPENS_AFTER,
       members: confirmed ? [e.by, e.with] : [e.by],
       day: e.day,
+      more: e.more ?? 0,
     });
 
-    if (stageFor(quietAt(e.at)) !== 'fresh') {
+    if (e.at >= rhythmAt && stageFor(quietAt(e.at)) !== 'fresh') {
       flowersShown = false;
       wokeOn = e.day;
     } else if (!flowersShown && wokeOn !== null && e.day > wokeOn) {
@@ -178,6 +197,7 @@ export function readPlant(input: {
     holds = [];
   }
 
+  anchor = Math.max(anchor, rhythmAt);
   const quietDays = quietAt(now);
   const stage = stageFor(quietDays);
   if (stage !== 'fresh') flowersShown = false;

@@ -114,6 +114,9 @@ create table if not exists gestures (
   to_member text not null references members(id) on delete cascade,
   kind text not null, words text, created_at double precision not null, seen_at double precision);
 create index if not exists gestures_to on gestures(to_member);
+alter table events add column if not exists more integer not null default 0;
+alter table plants add column if not exists rhythm_at double precision;
+alter table plants add column if not exists earned integer not null default 0;
 create table if not exists usage (
   bucket text not null, day text not null, count integer not null, primary key (bucket, day));
 `;

@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { COLOURS } from '@/lib/colours';
+import { RHYTHMS, type Rhythm } from '@/lib/plant';
 import { ICONS, type IconName } from './icons';
 import { FlowerArt, paintedHouse } from './PlantArt';
 import { dotsPath } from './Player';
@@ -96,11 +97,11 @@ export function SureButton({ label, name, question, yes, busy, onYes }: {
   );
 }
 
-export function FlowerIcon({ colours, special = false, open = true }: { colours: string[]; special?: boolean; open?: boolean }) {
+export function FlowerIcon({ colours, special = false, open = true, more = 0 }: { colours: string[]; special?: boolean; open?: boolean; more?: number }) {
   return (
     <svg viewBox="-36 -36 72 72" aria-hidden="true">
       <g transform={open ? undefined : 'translate(0 10)'}>
-        <FlowerArt x={0} y={0} turn={-90} size={1} colours={colours} special={special} openness={open ? 1 : 0} dryness={0} look={paintedHouse} />
+        <FlowerArt x={0} y={0} turn={-90} size={1} colours={colours} special={special} more={more} openness={open ? 1 : 0} dryness={0} look={paintedHouse} />
       </g>
     </svg>
   );
@@ -120,6 +121,22 @@ export function ColourPicker({ value, onChange, taken = [] }: { value: string; o
           </label>
         ))}
       </div>
+    </fieldset>
+  );
+}
+
+const RHYTHM_WORDS = { daily: 'Every day', weekly: 'Every week', fortnightly: 'Every two weeks', monthly: 'Every month' } as const satisfies Record<Rhythm, string>;
+export function RhythmChoice({ value, onChange, disabled, note }: { value: Rhythm; onChange: (r: Rhythm) => void; disabled?: boolean; note?: string }) {
+  const { t } = useWords();
+  return (
+    <fieldset>
+      <legend>{t('How often do you hope to talk?')}</legend>
+      <div className="row two">
+        {RHYTHMS.map((r) => (
+          <label key={r} className="choice"><input type="radio" name="rhythm" value={r} checked={value === r} disabled={disabled} onChange={() => onChange(r)} />{t(RHYTHM_WORDS[r])}</label>
+        ))}
+      </div>
+      {note && <small className="soft">{note}</small>}
     </fieldset>
   );
 }

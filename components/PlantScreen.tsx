@@ -24,7 +24,7 @@ import { LetterSheet } from './LetterSheet';
 import { CallSheet, FlowersSheet, ListenSheet, LogSheet, PeopleSheet, TalkSheet, VoiceNote, VoiceSheet } from './sheets';
 import { StorySheet, TellSheet } from './StorySheets';
 import { Opening } from './Splash';
-import { StreakSheet, earned } from './Streak';
+import { StreakSheet, rewardsFor } from './Streak';
 import { Icon } from './ui';
 import { usePlantVoice } from './usePlantVoice';
 import { usePush } from './usePush';
@@ -71,7 +71,7 @@ export function PlantScreen({ id }: { id: string }) {
     const now = {
       leaves: v.people.reduce((n, p) => n + p.leaves, 0),
       flowers: v.flowers.length,
-      best: v.streak.best,
+      best: v.streak.earned,
       colours: v.flowers.reduce((n, f) => n + f.colours.length, 0),
     };
     const was = seen.current;
@@ -132,9 +132,12 @@ export function PlantScreen({ id }: { id: string }) {
         scrollTo({ top: 0 });
         play('water');
       }
+      if (r.result === 'fuller') scrollTo({ top: 0 });
       setToast(
-        r.result === 'already'
-          ? t('Already counted today. Come back tomorrow for more.')
+        r.result === 'fuller'
+          ? t('Another talk today! Your flower is growing fuller.')
+          : r.result === 'already'
+          ? t(kind === 'attempt' ? 'Watered again. Trying counts every time.' : kind === 'voice' ? 'Another voice note today. The plant is happy.' : 'Today’s flower is as full as it can be. Keep talking!')
           : r.result === 'confirmed'
             ? t('Your colour is in the flower.')
             : kind === 'attempt'
@@ -417,7 +420,7 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
       light={light}
       heading={heading}
       place={v.me.place}
-      rewards={earned(v.streak.best)}
+      rewards={rewardsFor(v.streak.earned)}
       charms={v.stories.map((x) => ({ id: x.id, memberId: x.by, kind: x.kind }))}
       gifts={v.gestures.map((x) => ({ id: x.id, kind: x.kind }))}
       stage={v.plant.stage}
@@ -427,7 +430,7 @@ function LivePlant({ v, heading, splash, light, loudness, onTouch }: {
         .filter((p) => p.status !== 'left' || p.leaves > 0)
         .map((p) => ({ memberId: p.id, colour: hexOf(p.colour), name: p.name, leaves: p.leaves }))}
       blooms={v.flowers.map((f) => ({
-        id: f.id, memberId: f.by, special: f.special, open: f.open,
+        id: f.id, memberId: f.by, special: f.special, open: f.open, more: f.more,
         colours: f.colours.map((mid) => hexOf(v.people.find((p) => p.id === mid)?.colour ?? '')),
       }))}
     />
