@@ -31,6 +31,12 @@ it('translates what the server says, with the numbers kept, and leaves the unkno
   expect(translate('en', 'Enter your name.')).toBe('Enter your name.');
 });
 
+it('has the messages people can run into in every language', () => {
+  for (const said of ['That is enough for today. Come back tomorrow.', 'That is enough pages for today. You can still type the words.',
+    'Paatti is part of the sample, so nobody would hear it.', 'Paatti is part of the sample, so nobody would see it.', 'Something went wrong here. Try again in a moment.'])
+    for (const lang of ['ta', 'hi'] as const) expect(translate(lang, said)).toMatch(SCRIPT[lang]);
+});
+
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it('can say every part of the day in every language', () => {

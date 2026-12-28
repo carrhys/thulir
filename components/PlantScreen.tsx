@@ -211,7 +211,7 @@ export function PlantScreen({ id }: { id: string }) {
               <p>{t('Someone accepted the seed you sent to {name}. Check with them if you are not sure. They can see nothing until you say yes.', { name: request.invitedAs! })}{request.name !== request.invitedAs && ` ${t('They go by “{name}”.', { name: request.name! })}`}</p>
               <div className="row">
                 <button className="btn main" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: true }, t('{name} has joined.', { name: request.name! }))}>{t('Yes, let them in')}</button>
-                <button className="btn line" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: false }, 'They were not let in. Send a new link when you are ready.')}>{t('No')}</button>
+                <button className="btn line" disabled={act.busy} onClick={() => post(`people/${request.memberId}/answer`, { yes: false }, t('They were not let in. Send a new link when you are ready.'))}>{t('No')}</button>
               </div>
             </div>
           )}
@@ -274,7 +274,7 @@ export function PlantScreen({ id }: { id: string }) {
             <div className="paper" data-testid="next">
               <h3>{used[0].about ? t('Something to ask {name}', { name: name(used[0].about) }) : t('For next time')}</h3>
               <p className="ask">{used[0].question}</p>
-              <button className="btn main" onClick={() => call(used[0]!.about, used[0]!.question!)}><Icon name="call" />Call {name(used[0].about)}</button>
+              <button className="btn main" onClick={() => call(used[0]!.about, used[0]!.question!)}><Icon name="call" />{t('Call {name}', { name: name(used[0].about) })}</button>
               <div className="row">
                 <button className="btn line small" onClick={() => act.run(async () => setToast((await readAloud(used[0]!.id, used[0]!.question!)) ?? ''))} disabled={act.busy}><Icon name="sound" />{t('Read aloud')}</button>
                 <button className="btn line small" onClick={() => setOpen('note')}>{t('See your notes')}</button>

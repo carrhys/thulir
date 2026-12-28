@@ -108,7 +108,10 @@ await kavi.getByRole('heading', { name: 'Appa’s own voice, in Tamil' }).waitFo
 await kavi.getByRole('button', { name: 'Play: Appa’s story' }).click();
 const narration = kavi.getByTestId('narration');
 const began = Date.now();
-await narration.getByRole('button', { name: 'Hear it in English' }).click();
+// The narration is made ready as soon as the story is shared, so it may be there before anyone asks.
+const ask = narration.getByRole('button', { name: 'Hear it in English' });
+await ask.or(narration.locator('audio')).first().waitFor({ state: 'attached' });
+if (await ask.count()) await ask.click();
 await narration.locator('audio').waitFor({ state: 'attached', timeout: 40000 });
 console.log(`narrated in ${((Date.now() - began) / 1000).toFixed(1)} s:`, await narration.locator('p').first().innerText());
 await kavi.waitForFunction(() => document.querySelector('[data-testid=narration] audio').duration > 1);

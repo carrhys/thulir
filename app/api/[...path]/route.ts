@@ -30,6 +30,20 @@ function sound(req: Request, v: { bytes: Uint8Array; type: string }): Response {
   return new Response(bytes.slice(from, to + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${size}` } });
 }
 
+/** Postgres cannot store this character, and no keyboard types it. */
+const NUL = /\0/g;
+/** What was sent, as named values. Anything else counts as nothing sent. */
+const fields = (x: unknown): Record<string, unknown> =>
+  x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'string' ? v.replace(NUL, '') : v]))
+    : {};
+async function pathOf(ctx: Ctx): Promise<string[]> {
+  const { path } = await ctx.params;
+  if (path.some((p) => p.includes('\0'))) throw new UserError('Not found.', 404);
+  return path;
+}
+const hostOf = (origin: string) => (URL.canParse(origin) ? new URL(origin).host : null);
+
 async function guarded(run: () => Promise<Response>): Promise<Response> {
   try {
     return await run();
@@ -42,7 +56,7 @@ async function guarded(run: () => Promise<Response>): Promise<Response> {
 
 export const GET = (req: Request, ctx: Ctx) =>
   guarded(async () => {
-    const [a, b, c, d, e] = (await ctx.params).path;
+    const [a, b, c, d, e] = await pathOf(ctx);
     const db = await getDb();
     if (a === 'spoken' && b && c && !d) return sound(req, await spokenPage(db, b, c));
     const device = await s.deviceFor(db, (await cookies()).get(COOKIE)?.value);
@@ -67,12 +81,11 @@ export const POST = (req: Request, ctx: Ctx) =>
   guarded(async () => {
     // The cookie is SameSite=Lax; this also refuses cross-site posts outright.
     const origin = req.headers.get('origin');
-    if (origin && new URL(origin).host !== (req.headers.get('x-forwarded-host') ?? req.headers.get('host')))
+    if (origin && hostOf(origin) !== (req.headers.get('x-forwarded-host') ?? req.headers.get('host')))
       throw new UserError('This request came from another site.', 403);
     if (Number(req.headers.get('content-length') ?? 0) > 2_000_000) throw new UserError('That is too large to send.', 413);
 
-    const path = (await ctx.params).path;
-    const [a, b, c, d, e] = path;
+    const [a, b, c, d, e] = await pathOf(ctx);
     const db = await getDb();
     const jar = await cookies();
     let device = await s.deviceFor(db, jar.get(COOKIE)?.value);
@@ -89,12 +102,12 @@ export const POST = (req: Request, ctx: Ctx) =>
     }
 
     const isForm = (req.headers.get('content-type') ?? '').startsWith('multipart/form-data');
-    const form = isForm ? await req.formData() : null;
+    const form = isForm ? await req.formData().catch(() => { throw new UserError('That did not arrive in one piece. Try again.'); }) : null;
     const audio = form?.get('audio');
     const voice = audio instanceof Blob ? { bytes: new Uint8Array(await audio.arrayBuffer()), type: audio.type } : null;
     const picture = form?.get('photo');
     const photo = picture instanceof Blob ? new Uint8Array(await picture.arrayBuffer()) : null;
-    const body = form ? Object.fromEntries([...form].filter(([, x]) => typeof x === 'string')) as Record<string, unknown> : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
+    const body = fields(form ? Object.fromEntries([...form].filter(([, x]) => typeof x === 'string')) : await req.json().catch(() => null));
 
     if (a === 'plants' && !b) return json(await s.createPlant(db, device, body), 201);
     if (a === 'sample-family') return json(await s.createSampleFamily(db, device, body), 201);

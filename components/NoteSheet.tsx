@@ -40,6 +40,8 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
   const { t, tr } = useWords();
   const [about, setAbout] = useState(start?.about ?? people[0]!.id);
   const [draft, setDraft] = useState<{ text: string; language: string; sample: boolean } | null>(null);
+  /** Held until it has been written out, so nobody has to say it twice. */
+  const [kept, setKept] = useState<Blob | null>(null);
   const [note, setNote] = useState<Omit<NoteView, 'mine' | 'by'> | null>(start);
   const [answer, setAnswer] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -49,17 +51,20 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
 
   const send = (path: string, body: object, then: (n: NoteView) => void) =>
     act.run(async () => { then(await api<NoteView>(path, body)); await refresh(); });
-  const heard = (audio: Blob) =>
-    act.run(async () => {
+  const heard = (audio: Blob) => {
+    setKept(audio);
+    return act.run(async () => {
       const f = new FormData();
       f.set('audio', audio, 'note');
       const heard = await api<{ transcript: string; language: string; sample: boolean }>(`plants/${v.id}/transcribe`, f);
       setDraft({ text: heard.transcript, language: heard.language, sample: heard.sample });
+      setKept(null);
     });
+  };
 
   if (!note)
     return (
-      <Sheet title={draft ? t('Is this what you said?') : t('Leave yourself a note')} onClose={onClose} unsent={draft ? !!draft.text.trim() : act.busy}>
+      <Sheet title={draft ? t('Is this what you said?') : t('Leave yourself a note')} onClose={onClose} unsent={draft ? !!draft.text.trim() : !!kept}>
         {!draft ? (
           <>
             {people.length > 1 && (
@@ -78,8 +83,15 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
             ) : (
               <p className="sample">{t('Sample mode. Sarvam is not connected, so a recording comes back as an example note, not your own words.')}</p>
             )}
-            {act.busy ? <p role="status">{t('Writing it out')}</p> : <Recorder label={t('Record a note')} onDone={heard} />}
+            {act.busy ? <p role="status">{t('Writing it out')}</p> : kept ? null : <Recorder label={t('Record a note')} onDone={heard} />}
             {act.error && <p className="error" role="alert">{act.error}</p>}
+            {kept && !act.busy && (
+              <>
+                <p>{t('Your recording is safe. Try again, or type the words yourself.')}</p>
+                <button className="btn main" onClick={() => heard(kept)}>{t('Try again')}</button>
+                <button className="link" onClick={() => { act.setError(''); setKept(null); }}>{t('Record it again')}</button>
+              </>
+            )}
             <button className="btn line" onClick={() => setDraft({ text: '', language: 'en-IN', sample: false })}>{t('Type it instead')}</button>
             {mine.length > 0 && (
               <div>

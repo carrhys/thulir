@@ -97,7 +97,8 @@ export const one = async <T>(q: Queryable, sql: string, params: unknown[] = []) 
 
 export function cleanText(value: unknown, what: string, max: number): string {
   const s = typeof value === 'string' ? value.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
-  if (!s) throw new UserError(`Enter ${what}.`);
+  // Invisible characters alone would leave a name nobody can see. Inside Indian words they are needed.
+  if (!/[^\p{C}\p{Z}]/u.test(s)) throw new UserError(`Enter ${what}.`);
   if (s.length > max) throw new UserError(`Keep ${what} under ${max} characters.`);
   return s;
 }
@@ -285,13 +286,18 @@ export async function inviteVoice(db: Queryable, token: string) {
   return { bytes: row.voice, type: row.voice_type! };
 }
 
+/** One phone holds one place in a plant, whether it has joined or is still waiting to be let in. */
+const HAS_SEAT = `select 1 from members where plant_id = $1 and id <> $3 and status <> 'left' and (device_id = $2 or pending_device_id = $2)`;
+
 export async function acceptInvite(db: Db, device: string, token: string, body: Record<string, unknown>) {
   const name = cleanText(body.name, 'your name', 30);
   return db.tx(async (q) => {
     const now = Date.now();
     const look = await one<InviteRow>(q, 'select * from invites where token_hash = $1', [hash(token)]);
     if (look) {
-      const mine = await one(q, `select 1 from members where plant_id = $1 and device_id = $2 and status = 'active'`, [look.plant_id, device]);
+      // Locked like every other change to a plant, so two links opened together are taken one at a time.
+      await q.query('select 1 from plants where id = $1 for update', [look.plant_id]);
+      const mine = await one(q, HAS_SEAT, [look.plant_id, device, look.member_id]);
       if (mine) throw new UserError('You are already part of this plant. Send the link to the person it is for.', 409);
     }
     // One statement decides who gets the seed, however many people tap at once.
@@ -321,6 +327,9 @@ export async function answerRequest(db: Db, device: string, plantId: string, mem
       [memberId],
     );
     if (!m?.pending_device_id || inv?.created_by !== me.id) throw new UserError('This request has already been answered.', 409);
+    // Let in once already, under another name.
+    if (yes && (await one(q, `select 1 from members where plant_id = $1 and device_id = $2 and status = 'active'`, [plantId, m.pending_device_id])))
+      throw new UserError('This phone is already in the plant. Choose No, then send the link to the person it is for.', 409);
     if (yes)
       await q.query(
         `update members set device_id = pending_device_id, name = pending_name, pending_device_id = null,

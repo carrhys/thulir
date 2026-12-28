@@ -41,6 +41,24 @@ describe('invitations', () => {
     const tries = await Promise.allSettled([s.acceptInvite(db, await device(), token, { name: 'A' }), s.acceptInvite(db, await device(), token, { name: 'B' })]);
     expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(1);
   });
+  it('gives one phone one place, however many links it opens', async () => {
+    const [mine, theirs] = [await device(), await device()];
+    const { id } = await s.createPlant(db, mine, { name: 'Home', myName: 'Kavi', theirName: 'Appa', circle: 'family', rhythm: 'weekly' });
+    const appa = (await s.viewPlant(db, mine, id)).people.find((p) => p.name === 'Appa')!.id;
+    const { memberId: amma } = await s.addPerson(db, mine, id, { name: 'Amma' });
+    const link = async (who: string) => (await s.createInvite(db, mine, id, who, null)).path.slice(3);
+    const [one, two] = [await link(appa), await link(amma)];
+    const tries = await Promise.allSettled([s.acceptInvite(db, theirs, one, { name: 'Appa' }), s.acceptInvite(db, theirs, two, { name: 'Amma' })]);
+    expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(1);
+    // The link that was refused still works for the person it was meant for.
+    const [left, name] = tries[0]!.status === 'fulfilled' ? [two, 'Amma'] : [one, 'Appa'];
+    await s.acceptInvite(db, await device(), left, { name });
+    // A request left over from before this rule cannot be let in twice.
+    await s.answerRequest(db, mine, id, appa, true);
+    const { device_id } = (await db.query<{ device_id: string }>('select device_id from members where id = $1', [appa]))[0]!;
+    await db.query('update members set pending_device_id = $2 where id = $1', [amma, device_id]);
+    await expect(s.answerRequest(db, mine, id, amma, true)).rejects.toThrow(/already in the plant/);
+  });
   it('shows nothing until the inviter approves', async () => {
     const p = await pair();
     await s.acceptInvite(db, p.theirs, await p.link(), { name: 'Appa' });
