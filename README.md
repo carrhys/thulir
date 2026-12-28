@@ -153,6 +153,7 @@ Choices made where the brief left a rule open:
 - Stories are saved until the storyteller removes them or leaves. Only the people the storyteller chose can hear one or know it exists. The recording goes to Sarvam to be written out, and the words to be translated and narrated.
 - An old letter's photo goes to Sarvam to be read, and its words to be translated and read aloud. Sarvam's documents say Document AI data is kept for 8 days. The photo and words stay in THULIR until the person who shared them removes the letter or leaves.
 - Phone numbers, usernames, emails and links stay in the browser that saved them. On phones that let a web page open the contact list, THULIR receives only the one entry the person picks.
+- Vercel Web Analytics counts visits without cookies. Invitation and plant links are hidden before anything is sent (`lib/analytics.ts`).
 - A phone is recognised by a cookie. That shows which phone it is, not who is holding it, so the person who sent the invitation confirms each new member. Clearing the cookie loses access, unless the plants are also open on another device.
 - A person can open their plants on another device with a 12-digit code from the first. It works once, for ten minutes, and only its hash is stored. Both browsers then count as the same person, and either one can close the plants everywhere else. Whoever types the code gets in, so both screens say to use it only on one's own devices. A browser that is already in one of the plants as someone else is refused. The code is in [`lib/link.ts`](lib/link.ts).
 

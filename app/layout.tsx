@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Splash } from '@/components/Splash';
+import { Visits } from '@/components/Visits';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -15,6 +16,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <html lang="en">
       <body>
         {children}
+        <Visits />
         {/* Last, so that everything the page waits for is known before the splash checks. */}
         <Splash />
         <noscript><style>{'.splash { display: none }'}</style></noscript>
