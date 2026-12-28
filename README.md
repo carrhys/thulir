@@ -114,7 +114,8 @@ The plant stands in the light of the other person's time of day, and says whethe
 - **Three places.** Each person can keep the plant in a traditional home, on a window sill or on an office desk, each with its own pot and colours. It changes only their own view of the shared plant.
 - **Gentle unless asked.** "Dramatic plant" is off until a person turns it on, and changes only their own view. It teases the reader and never names or blames a relative.
 - **Thank you, sorry and small gifts.** A lamp, a bud, a filter coffee, jasmine, a mango or laddus wait beside the pot. Only the person they are for can see them. They earn no leaves, so nobody can buy growth.
-- **Streaks** count weeks (or the plant's own rhythm) in a row with a conversation. Rewards are small things in the scene and are never taken away.
+- **Every day, every week, every two weeks or every month.** Chosen when planting, and changeable later under People and settings. Changing it never takes away a flower or a reward.
+- **Streaks** count days, weeks, fortnights or months in a row, whichever the plant's rhythm is, with a conversation. Rewards are small things in the scene and are never taken away.
 - **Reminders** come at most once a day: special days in the morning, the rest between six and nine in the evening. They leave names out of a locked phone until that phone's owner allows them. iPhones need Thulir on the home screen first.
 
 ## The plant's rules
@@ -138,7 +139,9 @@ Choices made where the brief left a rule open:
 - Flowers are never lost. After sleep they stay closed until a second conversation on a later day.
 - An invitation is used up by the Accept button, not by opening the link.
 - A day begins at midnight in the time zone where the plant was created.
-- Longer rhythms keep the weekly proportions. For two weeks: 29, 43 and 71 days.
+- Longer rhythms keep the weekly proportions. For two weeks: 29, 43 and 71 days. A daily plant sleeps from day 6, fades from day 10 and is dry from day 18.
+- Further talks on the same day earn no leaves, so growth can't be tapped up. The first one opens that day's bud at once, and up to three each add a ring of petals.
+- A plant that is awake when its rhythm changes starts the new rhythm from that day.
 
 ## Privacy
 

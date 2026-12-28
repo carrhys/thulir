@@ -8,6 +8,8 @@ export const made = {
   '{time} at night': { ta: 'ராத்திரி {time}', hi: 'रात के {time}' },
   '{name}’s birthday': { ta: '{name} பிறந்தநாள்', hi: '{name} का जन्मदिन' },
   '{name}’s anniversary': { ta: '{name} திருமண நாள்', hi: '{name} की सालगिरह' },
+  '{n} day': { ta: '{n} நாள்', hi: '{n} दिन' },
+  '{n} days': { ta: '{n} நாள்', hi: '{n} दिन' },
   '{n} week': { ta: '{n} வாரம்', hi: '{n} हफ़्ता' },
   '{n} weeks': { ta: '{n} வாரம்', hi: '{n} हफ़्ते' },
   '{n} fortnight': { ta: '{n} ரெண்டு வாரம்', hi: '{n} पखवाड़ा' },

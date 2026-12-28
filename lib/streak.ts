@@ -2,13 +2,14 @@
 import { DAY, localDay, type PlantEvent, type Rhythm, type Span } from './plant';
 
 const ROUND: Record<Rhythm, { days: number; one: string; many: string }> = {
+  daily: { days: 1, one: 'day', many: 'days' },
   weekly: { days: 7, one: 'week', many: 'weeks' },
   fortnightly: { days: 14, one: 'fortnight', many: 'fortnights' },
   monthly: { days: 30, one: 'month', many: 'months' },
 };
 export const rounds = (n: number, rhythm: Rhythm) => `${n} ${n === 1 ? ROUND[rhythm].one : ROUND[rhythm].many}`;
 
-/** Earned by the longest streak a plant has ever had, so a reward stays when a streak ends. None is for sale. */
+/** `at` counts rounds of the plant's own rhythm: days, weeks, fortnights or months. Earned by the longest streak a plant has ever had, so a reward stays when a streak ends. None is for sale. */
 export const REWARDS = [
   { id: 'lamp', at: 2, name: 'A little lamp', about: 'A clay lamp burns beside the pot.' },
   { id: 'butterfly', at: 4, name: 'A butterfly', about: 'It has decided to live here.' },

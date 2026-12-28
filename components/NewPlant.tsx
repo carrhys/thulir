@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, meant, useAction } from './client';
 import { useWords } from './language';
-import { ColourPicker, Icon } from './ui';
+import type { Rhythm } from '@/lib/plant';
+import { ColourPicker, Icon, RhythmChoice } from './ui';
 
 export function NewPlant() {
   const router = useRouter();
@@ -12,6 +13,7 @@ export function NewPlant() {
   const { t } = useWords();
   const [colour, setColour] = useState('hibiscus');
   const [circle, setCircle] = useState<'pair' | 'family'>('pair');
+  const [rhythm, setRhythm] = useState<Rhythm>('weekly');
   const [me, setMe] = useState('');
   const [them, setThem] = useState('');
   /** Named after both people until someone types something else. */
@@ -25,7 +27,7 @@ export function NewPlant() {
     void act.run(async () => {
       const { id } = await api<{ id: string }>('plants', {
         name: title?.trim() || suggested, myName: me, theirName: them,
-        rhythm: f.get('rhythm'), circle, colour, demo: f.get('demo') === 'on',
+        rhythm, circle, colour, demo: f.get('demo') === 'on',
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
       meant.set('');
@@ -58,20 +60,15 @@ export function NewPlant() {
             <span>{t('Your name')}</span>
             <input type="text" name="myName" required maxLength={30} autoComplete="given-name" value={me} onChange={(e) => setMe(e.target.value)} />
           </label>
+          <RhythmChoice value={rhythm} onChange={setRhythm} />
           <ColourPicker value={colour} onChange={setColour} />
           <details>
-            <summary>{t('More choices')}<small className="soft">{t('Plant name, how often you talk')}</small></summary>
+            <summary>{t('More choices')}<small className="soft">{t('Plant name, demo plant')}</small></summary>
             <div className="sheet">
               <label className="field">
                 <span>{t('Name your plant')}</span>
                 <input type="text" name="name" maxLength={40} value={title ?? suggested} onChange={(e) => setTitle(e.target.value)} />
               </label>
-              <fieldset>
-                <legend>{t('How often do you hope to talk?')}</legend>
-                {([['weekly', 'Every week'], ['fortnightly', 'Every two weeks'], ['monthly', 'Every month']] as const).map(([v, words]) => (
-                  <label key={v} className="choice"><input type="radio" name="rhythm" value={v} defaultChecked={v === 'weekly'} />{t(words)}</label>
-                ))}
-              </fieldset>
               <label className="choice toggle">
                 <input type="checkbox" name="demo" />
                 <span>{t('Make this a demo plant')}<small>{t('Lets you move its clock by hand to see it sleep, fade and recover. This can’t be changed later.')}</small></span>

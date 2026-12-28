@@ -27,6 +27,24 @@ describe('stages, weekly rhythm', () => {
   });
 });
 
+describe('a daily plant', () => {
+  const daily = (day: number, events: PlantEvent[] = [], rhythmAt: number | null = null) =>
+    readPlant({ plantedAt: T0, rhythm: 'daily', rhythmAt, events, active: both, now: T0 + day * DAY });
+  it('stays awake over a busy weekend, then rests', () => {
+    expect([1, 2, 4, 5.9, 6, 10, 18].map((d) => daily(d).stage)).toEqual(['fresh', 'fresh', 'fresh', 'fresh', 'asleep', 'faded', 'dry']);
+  });
+  it('does not judge the days before the rhythm changed', () => {
+    const talks = [ev('conversation', 0), ev('conversation', 9)];
+    expect(daily(10, talks).flowersShown).toBe(false);
+    expect(daily(10, talks, T0 + 10 * DAY)).toMatchObject({ flowersShown: true, stage: 'fresh' });
+    // Eight quiet days on a weekly plant do not turn into sleep on the day it becomes daily.
+    expect(daily(18, talks).stage).toBe('asleep');
+    expect(daily(18, talks, T0 + 17 * DAY)).toMatchObject({ stage: 'fresh', quietDays: 1 });
+    expect(daily(23, talks, T0 + 17 * DAY).stage).toBe('asleep');
+    expect(daily(23, [...talks, ev('conversation', 23)], T0 + 17 * DAY).flowersShown).toBe(false);
+  });
+});
+
 describe('water', () => {
   it('holds for seven days and adds no growth', () => {
     const e = [ev('attempt', 10)];

@@ -12,7 +12,7 @@ import { useWords } from './language';
 import { dropSheetEntry } from './sheet-history';
 import { Player } from './Player';
 import type { IconName } from './icons';
-import { FlowerIcon, Icon, Recorder, Sheet, SureButton } from './ui';
+import { FlowerIcon, Icon, Recorder, RhythmChoice, Sheet, SureButton } from './ui';
 
 type Person = PlantView['people'][number];
 
@@ -336,7 +336,7 @@ export function FlowersSheet({ v, onClose }: { v: PlantView; onClose: () => void
           <ul className="garland">
             {[...v.flowers].reverse().map((f) => (
               <li key={f.id}>
-                <FlowerIcon colours={f.colours.map(colour)} special={f.special} open={f.open} />
+                <FlowerIcon colours={f.colours.map(colour)} special={f.special} open={f.open} more={f.more} />
                 <span>{t(f.special ? '{a} and {b} met' : '{a} and {b} talked', { a: name(f.by), b: name(f.with) })}<br /><span className="soft">{date(f.day)}{f.open ? '' : `, ${t('still a bud')}`}</span></span>
               </li>
             ))}
@@ -395,6 +395,8 @@ export function PeopleSheet({ v, start = null, onClose, refresh }: {
           <button className="btn line" disabled={act.busy}>{t('Add to the plant')}</button>
         </form>
       )}
+      <RhythmChoice value={v.rhythm} disabled={act.busy} note={t('It changes the plant for everyone here. Rewards and flowers stay.')}
+        onChange={(rhythm) => act.run(async () => { await api(`plants/${v.id}/rhythm`, { rhythm }); await refresh(); })} />
       <label className="choice toggle">
         <input type="checkbox" checked={v.me.paused} disabled={act.busy}
           onChange={(e) => { const paused = e.target.checked; void act.run(async () => { await api(`plants/${v.id}/pause`, { paused }); await refresh(); }); }} />

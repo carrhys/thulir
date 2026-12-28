@@ -97,7 +97,7 @@ describe('contact', () => {
     await p.join();
     const talk = { kind: 'conversation', withId: p.appa };
     expect((await s.logContact(db, p.mine, p.id, talk)).result).toBe('grew');
-    expect((await s.logContact(db, p.mine, p.id, talk)).result).toBe('already');
+    expect(await s.logContact(db, p.mine, p.id, talk)).toMatchObject({ result: 'fuller', leaves: 0 });
     expect((await s.logContact(db, p.theirs, p.id, { kind: 'conversation', withId: p.me })).result).toBe('confirmed');
     const v = await s.viewPlant(db, p.mine, p.id);
     expect(v.flowers).toHaveLength(1);
@@ -117,6 +117,44 @@ describe('contact', () => {
     const stranger = await device();
     await expect(s.viewPlant(db, stranger, p.id)).rejects.toThrow();
     await expect(s.logContact(db, stranger, p.id, { kind: 'conversation', withId: p.appa })).rejects.toThrow();
+  });
+});
+
+describe('people who talk every day', () => {
+  const talk = (p: { appa: string }) => ({ kind: 'conversation', withId: p.appa });
+  it('fills out the day’s flower with each further talk, up to three, and gives no extra leaves', async () => {
+    const p = await pair();
+    const got = [];
+    for (let i = 0; i < 6; i++) got.push((await s.logContact(db, p.mine, p.id, talk(p))).result);
+    expect(got).toEqual(['grew', 'fuller', 'fuller', 'fuller', 'already', 'already']);
+    const v = await s.viewPlant(db, p.mine, p.id);
+    expect(v.flowers).toMatchObject([{ more: 3, open: true }]);
+    expect(v.people.reduce((sum, x) => sum + x.leaves, 0)).toBe(3);
+    await s.moveTime(db, p.mine, p.id, { days: 1 });
+    expect((await s.logContact(db, p.mine, p.id, talk(p))).result).toBe('grew');
+  });
+  it('can become daily at any time, without sleep, and never loses a reward', async () => {
+    const p = await pair();
+    await p.join();
+    for (let day = 0; day < 9; day++) {
+      await s.logContact(db, p.mine, p.id, talk(p));
+      await s.moveTime(db, p.mine, p.id, { days: 1 });
+    }
+    expect((await s.viewPlant(db, p.mine, p.id)).streak).toMatchObject({ best: 2, earned: 2 });
+    await s.setRhythm(db, p.theirs, p.id, { rhythm: 'daily' });
+    expect(await s.viewPlant(db, p.mine, p.id)).toMatchObject({ rhythm: 'daily', streak: { count: 9, earned: 9 } });
+    await s.setRhythm(db, p.mine, p.id, { rhythm: 'weekly' });
+    expect((await s.viewPlant(db, p.mine, p.id)).streak).toMatchObject({ best: 2, earned: 9 });
+    for (const days of [7, 2, 1]) await s.moveTime(db, p.mine, p.id, { days });
+    await s.setRhythm(db, p.mine, p.id, { rhythm: 'daily' });
+    expect((await s.viewPlant(db, p.mine, p.id)).plant).toMatchObject({ stage: 'fresh', flowersShown: true });
+    for (const days of [2, 2, 2]) await s.moveTime(db, p.mine, p.id, { days });
+    expect((await s.viewPlant(db, p.mine, p.id)).plant.stage).toBe('asleep');
+  });
+  it('lets only people in the plant choose, and only a rhythm it knows', async () => {
+    const p = await pair();
+    await expect(s.setRhythm(db, await device(), p.id, { rhythm: 'daily' })).rejects.toThrow();
+    await expect(s.setRhythm(db, p.mine, p.id, { rhythm: 'hourly' })).rejects.toThrow();
   });
 });
 

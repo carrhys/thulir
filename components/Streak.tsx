@@ -5,7 +5,7 @@ import { Rich } from './Rich';
 import { useWords } from './language';
 import { Sheet } from './ui';
 
-export const earned = (best: number) => REWARDS.filter((r) => best >= r.at).map((r) => r.id);
+export const rewardsFor = (earned: number) => REWARDS.filter((r) => earned >= r.at).map((r) => r.id);
 
 function standing(v: PlantView, { t, tr }: ReturnType<typeof useWords>): string {
   const s = v.streak;
@@ -19,9 +19,9 @@ function standing(v: PlantView, { t, tr }: ReturnType<typeof useWords>): string 
 export function StreakSheet({ v, onClose }: { v: PlantView; onClose: () => void }) {
   const words = useWords();
   const { t, tr, lang } = words;
-  const { count, best } = v.streak;
-  const next = REWARDS.find((r) => best < r.at);
-  const from = [...REWARDS].reverse().find((r) => best >= r.at)?.at ?? 0;
+  const { count, earned } = v.streak;
+  const next = REWARDS.find((r) => earned < r.at);
+  const from = [...REWARDS].reverse().find((r) => earned >= r.at)?.at ?? 0;
   return (
     <Sheet title={count ? t('{rounds} in a row', { rounds: tr(rounds(count, v.rhythm)) }) : t('Your streak')} onClose={onClose}>
       <p>{standing(v, words)}</p>
@@ -33,7 +33,7 @@ export function StreakSheet({ v, onClose }: { v: PlantView; onClose: () => void 
       )}
       <ul className="rewards">
         {REWARDS.map((r) => {
-          const got = best >= r.at;
+          const got = earned >= r.at;
           return (
             <li key={r.id} data-got={got}>
               <RewardIcon id={r.id} />

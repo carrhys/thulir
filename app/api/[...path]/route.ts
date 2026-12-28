@@ -122,6 +122,7 @@ export const POST = (req: Request, ctx: Ctx) =>
       if (c === 'transcribe' && audio instanceof Blob) return json(await s.transcribeNote(db, device, b, audio));
       if (c === 'notes') return json(await s.createNote(db, device, b, body), 201);
       if (c === 'pause') return json(await s.setPaused(db, device, b, body.paused === true));
+      if (c === 'rhythm') return json(await s.setRhythm(db, device, b, body));
       if (c === 'leave') return json(await s.leave(db, device, b));
       if (c === 'demo' && d === 'time') {
         const moved = await s.moveTime(db, device, b, body);

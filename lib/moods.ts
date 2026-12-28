@@ -149,8 +149,9 @@ export function stepFor(rhythm: Rhythm, quietDays: number, drama: boolean): Step
   const period = nudges[0]!;
   if (!drama) return nudges.includes(quietDays) ? 'hello' : null;
   const at = (sevenths: number) => Math.round((period * sevenths) / 7);
+  const [sad, angry, dramatic] = rhythm === 'daily' ? [3, 4, 5] : [at(9), at(11), at(13)];
   const steps: [number, Step][] = [
-    [dry, 'goodbye'], [faded, 'faded'], [asleep, 'asleep'], [at(13), 'dramatic'], [at(11), 'angry'], [at(9), 'sad'], [period, 'hello'],
+    [dry, 'goodbye'], [faded, 'faded'], [asleep, 'asleep'], [dramatic!, 'dramatic'], [angry!, 'angry'], [sad!, 'sad'], [period, 'hello'],
   ];
   return steps.find(([from]) => quietDays >= from)?.[1] ?? null;
 }

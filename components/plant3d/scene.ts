@@ -53,6 +53,9 @@ const POT_H = 0.86;
 const SOIL_Y = 0.79;
 const MAX_LEAVES = 14;
 const MAX_FLOWERS = 4;
+/** Petals sit in rings of five. A meeting starts with two rings, and each further talk that day adds one. */
+const RING = [0.97, 0.74, 0.6, 0.48, 0.38];
+const petalsOf = (f: Bloom) => 5 * ((f.special ? 2 : 1) + (f.more ?? 0));
 /** Where along the branch each one hangs, newest first. */
 const FRUIT_SPOTS = [0.6, 0.38, 0.84];
 const UP = new THREE.Vector3(0, 1, 0);
@@ -97,6 +100,8 @@ interface FlowerState {
   nod: Spring;
   sway: Spring;
   special: boolean;
+  /** How far it has filled out: moves toward target.more. */
+  full: number;
   target: Bloom;
 }
 interface CharmState {
@@ -530,13 +535,18 @@ export class PlantScene {
       if (!state) {
         state = this.makeFlower(f);
         state.size = first ? 1 : 0;
+        state.full = f.more ?? 0;
         state.open = first && f.open && this.input.flowersShown ? 1 : 0;
         this.flowers.set(f.id, state);
       } else if (!first && f.colours.length > state.target.colours.length) {
         // The other person has just added their colour.
         state.nod.v += 2.4;
         this.puff(state);
+      } else if (!first && (f.more ?? 0) > (state.target.more ?? 0)) {
+        state.nod.v += 2.4;
+        this.puff(state);
       }
+      state.petals.count = petalsOf(f);
       state.target = f;
     }
     this.syncCharms(first);
@@ -652,12 +662,11 @@ export class PlantScene {
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nvec3 glowTint = vec3(1.35);${GLOW}`);
     };
     mat.customProgramCacheKey = () => 'petal';
-    const n = f.special ? 10 : 5;
-    const petals = new THREE.InstancedMesh(this.petalGeo, mat, n);
-    for (let i = 0; i < n; i++) {
-      const inner = i >= 5;
-      this.q.setFromAxisAngle(UP, ((i % 5) + (inner ? 0.5 : 0)) * ((Math.PI * 2) / 5) + (rand(i + f.id.length) - 0.5) * 0.12);
-      this.m.compose(this.v1.set(0, inner ? 0.03 : 0, 0), this.q, this.v2.setScalar(inner ? 0.74 : 0.97 + rand(i) * 0.08));
+    const petals = new THREE.InstancedMesh(this.petalGeo, mat, RING.length * 5);
+    for (let i = 0; i < RING.length * 5; i++) {
+      const ring = Math.floor(i / 5);
+      this.q.setFromAxisAngle(UP, ((i % 5) + (ring % 2 ? 0.5 : 0)) * ((Math.PI * 2) / 5) + (rand(i + f.id.length) - 0.5) * 0.12);
+      this.m.compose(this.v1.set(0, ring * 0.03, 0), this.q, this.v2.setScalar(RING[ring]! + (ring ? 0 : rand(i) * 0.08)));
       petals.setMatrixAt(i, this.m);
     }
     const shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
@@ -689,7 +698,7 @@ export class PlantScene {
       o.frustumCulled = false;
     }
     this.plant.add(group);
-    return { id: f.id, memberId: f.memberId, group, petals, sepals, column, uniforms, open: 0, size: 0, nod: new Spring(60, 3.6), sway: new Spring(60, 3.6), special: f.special, target: f };
+    return { id: f.id, memberId: f.memberId, group, petals, sepals, column, uniforms, open: 0, size: 0, nod: new Spring(60, 3.6), sway: new Spring(60, 3.6), special: f.special, full: 0, target: f };
   }
   /** With one colour the throat is a deeper shade of it; a second person's colour replaces it. */
   private eye(f: Bloom) {
@@ -898,7 +907,7 @@ export class PlantScene {
     for (const c of this.charms.values()) if (c.size < 0.99 || c.swing.moving) return true;
     for (const g of this.gifts.values()) if (g.size < 0.99) return true;
     for (const l of this.limbs.values()) if (Math.abs(l.leaves - l.data.leaves) > 0.01 || l.swing.moving) return true;
-    for (const f of this.flowers.values()) if (f.size < 0.99 || Math.abs(f.open - (f.target.open ? this.shown : 0)) > 0.01 || f.nod.moving) return true;
+    for (const f of this.flowers.values()) if (f.size < 0.99 || Math.abs(f.full - (f.target.more ?? 0)) > 0.01 || Math.abs(f.open - (f.target.open ? this.shown : 0)) > 0.01 || f.nod.moving) return true;
     return false;
   }
 
@@ -966,6 +975,7 @@ export class PlantScene {
       const grow = this.calm ? 1 : 1 - Math.exp(-dt * 1.6);
       f.size += (1 - f.size) * grow;
       f.open += ((f.target.open ? this.shown : 0) - f.open) * grow;
+      f.full += ((f.target.more ?? 0) - f.full) * grow;
       f.nod.step(dt);
       f.sway.step(dt);
       f.uniforms.uDry.value = this.dry;
@@ -1156,7 +1166,7 @@ export class PlantScene {
         this.q.multiply(this.q2);
         this.q2.setFromAxisAngle(this.v4.set(0, 0, 1), f.sway.x * 0.2 + wind(k + 9) * 0.05);
         this.q.multiply(this.q2);
-        const s = (f.special ? 0.33 : 0.29) * (k ? 0.88 : 1) * easeOut(f.size) * (0.9 + 0.1 * f.open);
+        const s = (f.special ? 0.33 : 0.29) * (k ? 0.88 : 1) * easeOut(f.size) * (0.9 + 0.1 * f.open) * (1 + 0.07 * f.full);
         f.group.position.copy(v1).addScaledVector(v3, k ? 0.19 : 0.05);
         f.group.quaternion.copy(this.q);
         f.group.scale.setScalar(Math.max(0.0001, s));

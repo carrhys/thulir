@@ -116,7 +116,7 @@ async function due(q: Queryable, plant: PlantRow, me: MemberRow, now: number, to
   }
   if (state.frozen || state.held) return out;
   if (streak.count >= 2 && !streak.safe && !streak.held && streak.daysLeft === 0)
-    out.push({ ...streakLine(streak.count, plant.rhythm, drama), key: `streak:${plant.id}:${streak.round}`, nudge: true, icon: face(drama ? 'dramatic' : 'hopeful') });
+    out.push({ ...streakLine(streak.count, plant.rhythm, drama), key: `streak:${plant.id}:${streak.lastDay}`, nudge: true, icon: face(drama ? 'dramatic' : 'hopeful') });
   const step = stepFor(plant.rhythm, state.quietDays, drama);
   const spell = `quiet:${plant.id}:${state.since}:`;
   // Saying "I'll stop now" makes sense only to someone who has been hearing from the plant.
