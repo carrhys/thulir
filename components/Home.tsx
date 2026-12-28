@@ -7,6 +7,7 @@ import { GROWN, STEPS } from './intro';
 import { AskWho, TryPlant } from './Intro';
 import { useWords } from './language';
 import { LanguagePicker } from './LanguagePicker';
+import { EnterCodeSheet, ShowCodeSheet } from './LinkDevice';
 import { PlantStage } from './PlantStage';
 import type { Splash } from './plant3d/scene';
 
@@ -14,7 +15,7 @@ import type { Splash } from './plant3d/scene';
 const MOVES: (Splash | null)[] = [null, 'bud', 'flower', null, 'leaf'];
 
 export function Home() {
-  const { data: plants, error } = useLive<{ id: string; name: string; sample: boolean }[]>('plants', 15_000);
+  const { data: plants, error, refresh } = useLive<{ id: string; name: string; sample: boolean }[]>('plants', 15_000);
   const router = useRouter();
   const act = useAction();
   const { t } = useWords();
@@ -25,6 +26,9 @@ export function Home() {
   const [step, setStep] = useState(-1);
   const [splash, setSplash] = useState<{ kind: Splash; n: number } | null>(null);
   const intro = wanted ?? (!!plants && !plants.length && !skipped.has('intro'));
+
+  /** Opening the same plants on two devices: showing a code here, or typing one. */
+  const [linking, setLinking] = useState<'show' | 'enter' | null>(null);
 
   // The plant stands clear of the words above it, which are longer in some languages.
   const head = useRef<HTMLDivElement>(null);
@@ -75,6 +79,7 @@ export function Home() {
                 <button className="link" onClick={sample} disabled={act.busy}>{t('See a sample family')}</button>
                 <button className="link" onClick={leave}>{t('Skip')}</button>
               </div>
+              <button className="link" onClick={() => setLinking('enter')}>{t('Bring my plants here')}</button>
             </AskWho>
           ) : (
             <>
@@ -99,12 +104,18 @@ export function Home() {
               <Link className="btn main" href="/new" onClick={() => meant.set('')}>{t('Plant a seed')}</Link>
               <button className="btn line" onClick={sample} disabled={act.busy}>{t('See a sample family')}</button>
               <button className="link" onClick={() => { setStep(-1); setWanted(true); scrollTo({ top: 0 }); }}>{t('Show me how it works')}</button>
+              <div className="ends">
+                {!!plants?.length && <button className="link" onClick={() => setLinking('show')}>{t('Open on another device')}</button>}
+                <button className="link" onClick={() => setLinking('enter')}>{t('Bring my plants here')}</button>
+              </div>
               <p className="quiet">{t('Thulir never listens to your calls.')}</p>
             </>
           )}
           {act.error && <p className="error" role="alert">{act.error}</p>}
         </div>
       </section>
+      {linking === 'show' && <ShowCodeSheet onClose={() => setLinking(null)} />}
+      {linking === 'enter' && <EnterCodeSheet onClose={() => setLinking(null)} onDone={async () => { skipped.add('intro'); setWanted(false); await refresh(); }} />}
     </main>
   );
 }

@@ -474,3 +474,9 @@ summary small { display: block; font-weight: 400; font-size: .95rem; padding-lef
   :lang(ta) .dock button { font-size: .8rem; }
   :lang(ta) .dock .call { font-size: 1rem; }
 }
+
+/* ---- Opening the plants on another device ---- */
+.code { display: grid; gap: 6px; padding: 16px; border-radius: var(--radius); background: var(--sunk); text-align: center; }
+.code .digits { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .5em; max-width: none; font-size: clamp(1.7rem, 8.4vw, 2.3rem); font-weight: 800; line-height: 1.25; }
+.digits { font-variant-numeric: tabular-nums; }
+input.digits { font-size: 1.5rem; letter-spacing: .04em; }

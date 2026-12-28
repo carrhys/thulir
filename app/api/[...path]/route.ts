@@ -3,6 +3,7 @@ import { after } from 'next/server';
 import { getDb } from '@/lib/db';
 import { UserError } from '@/lib/errors';
 import * as g from '@/lib/gestures';
+import * as l from '@/lib/link';
 import * as push from '@/lib/push';
 import * as r from '@/lib/reminders';
 import * as s from '@/lib/service';
@@ -73,6 +74,7 @@ export const GET = (req: Request, ctx: Ctx) =>
     if (a === 'invites' && b && !c) return json(await s.viewInvite(db, device, b));
     if (a === 'invites' && b && c === 'voice') return sound(req, await s.inviteVoice(db, b));
     if (a === 'voices' && b && !c) return sound(req, await s.playVoice(db, device, b));
+    if (a === 'link' && !b) return json(await l.linkState(db, device));
     if (a === 'push' && !b) return json(await push.pushKey(db));
     throw new UserError('Not found.', 404);
   });
@@ -88,10 +90,12 @@ export const POST = (req: Request, ctx: Ctx) =>
     const [a, b, c, d, e] = await pathOf(ctx);
     const db = await getDb();
     const jar = await cookies();
-    let device = await s.deviceFor(db, jar.get(COOKIE)?.value);
+    let token = jar.get(COOKIE)?.value ?? '';
+    let device = await s.deviceFor(db, token);
     if (!device) {
       const made = await s.newDevice(db);
       device = made.id;
+      token = made.token;
       jar.set(COOKIE, made.token, {
         httpOnly: true,
         sameSite: 'lax',
@@ -162,6 +166,12 @@ export const POST = (req: Request, ctx: Ctx) =>
       }
       if (c === 'mood') return json(await r.tryMood(db, device, b, body));
       if (c === 'demo' && d === 'talk') return json(await s.sampleTalk(db, device, b));
+    }
+    if (a === 'link') {
+      if (!b) return json(await l.makeCode(db, device), 201);
+      if (b === 'check') return json(await l.checkCode(db, device, body));
+      if (b === 'use') return json(await l.useCode(db, device, body));
+      if (b === 'close') return json(await l.closeOthers(db, device, token));
     }
     if (a === 'push' && b === 'on') return json(await push.subscribe(db, device, body));
     if (a === 'push' && b === 'off') return json(await push.unsubscribe(db, device, body));

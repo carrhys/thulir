@@ -54,6 +54,25 @@ describe('a phone', () => {
     expect((await get(`plants/${id}`)).status).toBe(404);
     expect(await (await get('plants')).json()).toEqual([]);
   });
+  it('can open the same plants with a code, keeping its own cookie, until it is closed again', async () => {
+    const { id } = await (await post('plants', seed)).json();
+    const { code } = await (await post('link', {})).json();
+    const phone = jar.get('thulir_device')!;
+    jar.clear();
+    expect(await (await get('link')).json()).toEqual({ browsers: 0 });
+    expect((await post('link', {})).status).toBe(409);
+    expect((await post('link/check', { code: '1' })).status).toBe(404);
+    expect((await post('link/use', { code }, { origin: 'https://evil.example' })).status).toBe(403);
+    const web = jar.get('thulir_device')!;
+    expect((await post('link/use', { code })).status).toBe(200);
+    expect(jar.get('thulir_device')).toBe(web);
+    expect((await get(`plants/${id}`)).status).toBe(200);
+    jar.set('thulir_device', phone);
+    expect((await post('link/close', {})).status).toBe(200);
+    expect((await get(`plants/${id}`)).status).toBe(200);
+    jar.set('thulir_device', web);
+    expect((await get(`plants/${id}`)).status).toBe(404);
+  });
   it('gets sound in the pieces it asks for', async () => {
     const { id } = await (await post('plants', seed)).json();
     const appa = (await (await get(`plants/${id}`)).json()).people.find((p: { name: string }) => p.name === 'Appa').id;

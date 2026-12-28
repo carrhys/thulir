@@ -12,6 +12,13 @@ const bytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, '+').repla
 const save = (sub: PushSubscription) =>
   api('push/on', { ...sub.toJSON(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
+/** Gives the server this browser's address again, if notifications are on here. */
+export async function renewPush() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const sub = await reg?.pushManager?.getSubscription();
+  if (sub) await save(sub);
+}
+
 export function usePush() {
   const [state, setState] = useState<PushState>('checking');
   const reg = useRef<ServiceWorkerRegistration | null>(null);

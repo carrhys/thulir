@@ -4,7 +4,7 @@ import type { Words } from './index';
 export const plant = {
   'This plant is not on this phone': { ta: 'இந்தச் செடி இந்த ஃபோன்ல இல்ல', hi: 'यह पौधा इस फ़ोन पर नहीं है' },
   'The plant could not load': { ta: 'செடியைத் திறக்க முடியல', hi: 'पौधा खुल नहीं पाया' },
-  'A plant opens only on the phone that accepted its seed. Ask for a new link to use this one.': { ta: 'விதையை எந்த ஃபோன்ல ஏத்துக்கிட்டீங்களோ, அந்த ஃபோன்லதான் செடி திறக்கும். இந்த ஃபோன்ல திறக்க புது லிங்க் கேளுங்க.', hi: 'पौधा उसी फ़ोन पर खुलता है जिस पर उसका बीज अपनाया गया था। इस फ़ोन के लिए नया लिंक माँगिए।' },
+  'If it is on another device of yours, go to Thulir here, tap “Bring my plants here” and use a code from that device.': { ta: 'இது உங்க வேற ஃபோன்லயோ கம்ப்யூட்டர்லயோ இருந்தா, இங்க துளிருக்குப் போய் “என் செடிகளை இங்க கொண்டு வாங்க” தொடுங்க. அந்தச் சாதனத்துல வர்ற குறியீட்டை இங்க டைப் பண்ணுங்க.', hi: 'अगर यह आपके किसी और डिवाइस पर है, तो यहाँ तुलिर में जाकर “मेरे पौधे यहाँ लाइए” दबाइए और उस डिवाइस का कोड लिखिए।' },
   'The plant’s voice could not play. Check your connection and tap again.': { ta: 'செடியோட குரல் கேட்கல. இன்டர்நெட்டைப் பார்த்துட்டு மறுபடியும் தொடுங்க.', hi: 'पौधे की आवाज़ नहीं चली। इंटरनेट देखकर फिर दबाइए।' },
   'Someone accepted the seed you sent to {name}.': { ta: '{name}-க்கு நீங்க அனுப்பின விதையை ஒருத்தர் ஏத்துக்கிட்டாங்க.', hi: '{name} को भेजा आपका बीज किसी ने अपनाया है।' },
   'Check with them if you are not sure. They can see nothing until you say yes.': { ta: 'சந்தேகம்னா அவங்ககிட்ட கேட்டுக்கோங்க. நீங்க சரின்னு சொல்ற வரைக்கும் அவங்களுக்கு எதுவும் தெரியாது.', hi: 'पक्का न हो तो उनसे पूछ लीजिए। आपके हाँ कहने तक उन्हें कुछ नहीं दिखेगा।' },

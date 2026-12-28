@@ -80,4 +80,8 @@ export const errors = {
   'This phone is already in the plant. Choose No, then send the link to the person it is for.': { ta: 'இந்த ஃபோன் ஏற்கனவே செடியில இருக்கு. இல்லைன்னு சொல்லிட்டு, யாருக்கான லிங்க்கோ அவங்களுக்கு அனுப்புங்க.', hi: 'यह फ़ोन पहले से पौधे में है। नहीं चुनिए, फिर लिंक उसी को भेजिए जिसके लिए वह है।' },
   'That did not arrive in one piece. Try again.': { ta: 'அது முழுசா வந்து சேரல. மறுபடியும் முயற்சி பண்ணுங்க.', hi: 'वह पूरा नहीं पहुँचा। फिर से कोशिश कीजिए।' },
   'Something went wrong here. Try again in a moment.': { ta: 'இங்க ஏதோ சரியா நடக்கல. கொஞ்ச நேரம் கழிச்சு முயற்சி பண்ணுங்க.', hi: 'यहाँ कुछ गड़बड़ हो गई। थोड़ी देर में फिर कोशिश कीजिए।' },
+  'There are no plants on this device yet.': { ta: 'இந்தச் சாதனத்துல இன்னும் செடி எதுவும் இல்ல.', hi: 'इस डिवाइस पर अभी कोई पौधा नहीं है।' },
+  'That code does not work. Check the numbers, or show a new code on the other device.': { ta: 'இந்தக் குறியீடு வேலை செய்யல. எண்களைச் சரி பாருங்க, இல்லன்னா அந்தச் சாதனத்துல புதுக் குறியீட்டை எடுங்க.', hi: 'यह कोड नहीं चला। अंक देख लीजिए, या दूसरे डिवाइस पर नया कोड दिखाइए।' },
+  'This code is from this browser. Type it on your other device.': { ta: 'இது இந்த பிரவுசரோட குறியீடு. உங்க இன்னொரு சாதனத்துல டைப் பண்ணுங்க.', hi: 'यह कोड इसी ब्राउज़र का है। इसे अपने दूसरे डिवाइस पर लिखिए।' },
+  'This browser is already in “{plant}” as someone else. Use the code in a different browser.': { ta: 'இந்த பிரவுசர் ஏற்கனவே “{plant}” செடியில வேற ஒருத்தரா இருக்கு. வேற பிரவுசர்ல இந்தக் குறியீட்டைப் போடுங்க.', hi: 'यह ब्राउज़र “{plant}” में पहले से किसी और के रूप में जुड़ा है। यह कोड किसी दूसरे ब्राउज़र में लिखिए।' },
 } satisfies Words;

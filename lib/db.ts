@@ -15,6 +15,11 @@ export interface Db extends Queryable {
 const SCHEMA = `
 create table if not exists devices (
   id text primary key, token_hash text unique not null, created_at double precision not null);
+create table if not exists device_tokens (
+  token_hash text primary key, device_id text not null references devices(id) on delete cascade, created_at double precision not null);
+create index if not exists device_tokens_device on device_tokens(device_id);
+create table if not exists link_codes (
+  device_id text primary key references devices(id) on delete cascade, code_hash text unique not null, expires_at double precision not null);
 create table if not exists plants (
   id text primary key, name text not null, circle text not null, rhythm text not null,
   time_zone text not null, planted_at double precision not null,

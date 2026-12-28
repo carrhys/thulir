@@ -35,6 +35,7 @@ To see two people join, open the invitation link in a second browser or a privat
 | `npm run check` | The type check and all the tests, as run before each release |
 | `npm run check:sarvam` | Makes one real call to each Sarvam product. Add `-- photo.jpg ta-IN` to have Vision read a page of your own |
 | `npm run build && npm start`, then `node scripts/walkthrough.mjs` | Drives two browsers through the whole journey and saves pictures |
+| The same, then `node scripts/walk-devices.mjs` | Opens a phone's plants in a second browser with a code, then closes them there |
 | The same, then `node scripts/walk-reminders.mjs` | Streaks, special days, the plant's moods and a notification |
 | `node scripts/make-voice.mjs` | Records the plant's lines again after one is changed |
 
@@ -149,8 +150,9 @@ Choices made where the brief left a rule open:
 - Stories are saved until the storyteller removes them or leaves. Only the people the storyteller chose can hear one or know it exists. The recording goes to Sarvam to be written out, and the words to be translated and narrated.
 - An old letter's photo goes to Sarvam to be read, and its words to be translated and read aloud. Sarvam's documents say Document AI data is kept for 8 days. The photo and words stay in THULIR until the person who shared them removes the letter or leaves.
 - Phone numbers, usernames, emails and links stay in the browser that saved them. On phones that let a web page open the contact list, THULIR receives only the one entry the person picks.
-- A phone is recognised by a cookie. That shows which phone it is, not who is holding it, so the person who sent the invitation confirms each new member. Clearing the cookie loses access.
+- A phone is recognised by a cookie. That shows which phone it is, not who is holding it, so the person who sent the invitation confirms each new member. Clearing the cookie loses access, unless the plants are also open on another device.
+- A person can open their plants on another device with a 12-digit code from the first. It works once, for ten minutes, and only its hash is stored. Both browsers then count as the same person, and either one can close the plants everywhere else. Whoever types the code gets in, so both screens say to use it only on one's own devices. A browser that is already in one of the plants as someone else is refused. The code is in [`lib/link.ts`](lib/link.ts).
 
 ## Not built yet
 
-Calls inside THULIR, photo albums and video clips, letters longer than one page, story languages beyond Tamil and English narration, moving a member to a new phone, and ending a plant together.
+Calls inside THULIR, photo albums and video clips, letters longer than one page, story languages beyond Tamil and English narration, getting plants back when the only device is lost, and ending a plant together.

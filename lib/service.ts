@@ -129,7 +129,9 @@ const zone = (value: unknown): string => realZone(value) ?? 'Asia/Kolkata';
 
 export async function deviceFor(db: Queryable, token: string | undefined): Promise<string | null> {
   if (!token) return null;
-  return (await one<{ id: string }>(db, 'select id from devices where token_hash = $1', [hash(token)]))?.id ?? null;
+  // One person's browsers can share a device: the first by its own token, the rest by theirs (lib/link.ts).
+  return (await one<{ id: string }>(
+    db, 'select id from devices where token_hash = $1 union all select device_id from device_tokens where token_hash = $1', [hash(token)]))?.id ?? null;
 }
 export async function newDevice(db: Queryable): Promise<{ id: string; token: string }> {
   const d = { id: id(), token: secret() };

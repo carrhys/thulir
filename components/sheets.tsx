@@ -7,6 +7,7 @@ import type { Kind } from '@/lib/plant';
 import type { PlantView } from '@/lib/service';
 import { api, contacts, dialable, emailAddress, phoneContacts, telegramName, useAction, webLink, whatsappName, type Ways } from './client';
 import { localeOf, type Key } from '@/lib/words';
+import { ShowCodeSheet } from './LinkDevice';
 import { LanguagePicker } from './LanguagePicker';
 import { useWords } from './language';
 import { dropSheetEntry } from './sheet-history';
@@ -357,11 +358,13 @@ export function PeopleSheet({ v, start = null, onClose, refresh }: {
   const act = useAction();
   const [inviting, setInviting] = useState<Person | null>(() => v.people.find((p) => p.id === start) ?? null);
   const [leaving, setLeaving] = useState(false);
+  const [linking, setLinking] = useState(false);
   const pref = (body: object) => void act.run(async () => { await api(`plants/${v.id}/prefs`, body); await refresh(); });
   const here = v.people.filter((p) => p.status !== 'left');
   const room = here.length < (v.circle === 'pair' ? 2 : 8) && !v.sample;
 
   if (inviting) return <InviteSheet v={v} person={inviting} onClose={onClose} />;
+  if (linking) return <ShowCodeSheet onClose={() => setLinking(false)} />;
   if (leaving)
     return (
       <Sheet title={t('Leave {name}?', { name: v.sample ? tr(v.name) : v.name })} onClose={() => setLeaving(false)}>
@@ -422,6 +425,7 @@ export function PeopleSheet({ v, start = null, onClose, refresh }: {
         <span>{t('Show others my local time')}<small>{t('So they know when to call. It comes from this phone’s clock. They never see where you are.')}</small></span>
       </label>
       {act.error && <p className="error" role="alert">{act.error}</p>}
+      <button className="link" onClick={() => setLinking(true)}>{t('Open on another device')}</button>
       <button className="link" onClick={() => setLeaving(true)}>{t('Leave this plant')}</button>
     </Sheet>
   );

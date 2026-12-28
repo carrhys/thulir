@@ -13,6 +13,7 @@ import { firstWeek } from './firstweek';
 import { guide } from './guide';
 import { invitation } from './invitation';
 import { letters } from './letters';
+import { linking } from './linking';
 import { made } from './made';
 import { onboarding } from './onboarding';
 import { plant } from './plant';
@@ -30,7 +31,7 @@ export const LANGS = [
 export type Lang = (typeof LANGS)[number]['code'];
 export type Words = Record<string, Record<Exclude<Lang, 'en'>, string>>;
 
-export const PARTS = { ...invitation, ...onboarding, ...firstWeek, ...guide, ...plant, ...reaching, ...telling, ...letters, ...reminders, ...made, ...errors, ...standIns };
+export const PARTS = { ...invitation, ...onboarding, ...firstWeek, ...guide, ...plant, ...reaching, ...telling, ...letters, ...reminders, ...linking, ...made, ...errors, ...standIns };
 export type Key = keyof typeof PARTS;
 export type Vars = Record<string, string | number>;
 

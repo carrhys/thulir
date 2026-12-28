@@ -108,7 +108,7 @@ export function PlantScreen({ id }: { id: string }) {
         {error && (
           <>
             <h1>{t(error.status === 404 ? 'This plant is not on this phone' : 'The plant could not load')}</h1>
-            <p>{error.status === 404 ? t('A plant opens only on the phone that accepted its seed. Ask for a new link to use this one.') : error.message}</p>
+            <p>{error.status === 404 ? t('If it is on another device of yours, go to Thulir here, tap “Bring my plants here” and use a code from that device.') : error.message}</p>
             <Link className="btn main" href="/">{t('Go to Thulir')}</Link>
           </>
         )}
