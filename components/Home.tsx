@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api, meant, skipped, useAction, useLive } from './client';
-import { GROWN, STEPS } from './intro';
+import { GROWN, STEPS } from './intro-steps';
 import { AskWho, TryPlant } from './Intro';
 import { useWords } from './language';
 import { LanguagePicker } from './LanguagePicker';

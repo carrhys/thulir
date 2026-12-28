@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PEOPLE } from '@/lib/words/onboarding';
-import { STEPS } from './intro';
+import { STEPS } from './intro-steps';
 import { useWords } from './language';
 import { Icon } from './ui';
 
