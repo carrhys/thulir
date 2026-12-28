@@ -122,7 +122,8 @@ export function readReply(text: string): { words: string | null; ask: string } |
   return { words: /^none\W*$/i.test(words) ? null : words, ask: ask.slice(0, 300) };
 }
 
-export const generalQuestion = (about: string) => `Ask ${about} what made them smile this week.`;
+/** Without a name when the person has left. Its other languages are in lib/words/standin.ts. */
+export const generalQuestion = (about: string | null) => `Ask ${about ? `${about} ` : ''}what made them smile this week.`;
 
 const plain = (s: string) =>
   s

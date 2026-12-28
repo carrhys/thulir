@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { firstLang, isLang, localeOf, say, translate, type Key, type Lang, type Vars } from '@/lib/words';
+import { firstLang, isLang, localeOf, questionIn, say, translate, type Key, type Lang, type Vars } from '@/lib/words';
 
 const KEY = 'thulir:language';
 let current: Lang | null = null;
@@ -49,6 +49,8 @@ export function useWords() {
     t: (key: Key, vars?: Vars) => say(lang, key, vars),
     /** For a sentence that came from the server in English. */
     tr: (message: string) => translate(lang, message),
+    /** A question to ask someone, in this language when it is one of our own. */
+    ask: (question: string) => questionIn(lang, question),
     /** "7:10 in the evening", as this language says it. */
     time: (time: string) => {
       const [clock, ...part] = time.split(' ');

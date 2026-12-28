@@ -31,7 +31,8 @@ To see two people join, open the invitation link in a second browser or a privat
 
 | Command | What it does |
 |---|---|
-| `npm test` | Tests the plant's rules, invitations, privacy and daily limits |
+| `npm test` | Tests the plant's rules, invitations, privacy, daily limits, wrong requests and wording |
+| `npm run check` | The type check and all the tests, as run before each release |
 | `npm run check:sarvam` | Makes one real call to each Sarvam product. Add `-- photo.jpg ta-IN` to have Vision read a page of your own |
 | `npm run build && npm start`, then `node scripts/walkthrough.mjs` | Drives two browsers through the whole journey and saves pictures |
 | The same, then `node scripts/walk-reminders.mjs` | Streaks, special days, the plant's moods and a notification |
@@ -39,7 +40,7 @@ To see two people join, open the invitation link in a second browser or a privat
 
 ## Host it
 
-It runs on Vercel, in the same US East region as its Neon Postgres database (`vercel.json`). Keep the two together: each page makes several lookups. Set `SARVAM_API_KEY` and `DATABASE_URL` in the Vercel project; the tables are created on the first visit. Every push to `main` goes live.
+It runs on Vercel, in the same US East region as its Neon Postgres database (`vercel.json`). Keep the two together: each page makes several lookups. Set `SARVAM_API_KEY` and `DATABASE_URL` in the Vercel project; the tables are created on the first visit. Vercel runs the type check and the tests before each build (`npm run check`), so a push to `main` goes live only if they pass.
 
 ## The plant
 
@@ -47,7 +48,7 @@ The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and fl
 
 ## Languages on screen
 
-People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. The invitation, the introduction, and everything needed in the first weeks (the cards on the plant, Listen, Talk, Call, and telling the plant), recording a story, and the guide are in all three. Opening a story, letters, notes, gifts, special days, streaks and reminders are still in English.
+People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. Every screen is in all three. Two things are not yet: notifications on a locked phone are in English, and apart from its first greeting the plant itself speaks only Tamil or English.
 
 ## The first visit
 

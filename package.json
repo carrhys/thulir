@@ -12,6 +12,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check": "tsc --noEmit && env -u DATABASE_URL -u SARVAM_API_KEY vitest run",
     "check:sarvam": "node --env-file=.env.local scripts/check-sarvam.mjs"
   },
   "dependencies": {

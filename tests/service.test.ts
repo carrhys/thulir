@@ -162,6 +162,21 @@ describe('notes', () => {
     expect(note).toMatchObject({ status: 'follow_up', question: null });
     expect(await s.answerFollowUp(db, p.mine, note.id, { answer: 'Not sure' })).toMatchObject({ kind: 'general', sourceWords: null });
   });
+  it('reads a stand-in question in the reader’s language, and names nobody who has left', async () => {
+    const p = await pair();
+    await p.join();
+    const thin = async () => s.createNote(db, p.mine, p.id, { transcript: 'All good', aboutId: p.appa });
+    const [before, after] = [await thin(), await thin()];
+    expect((await s.answerFollowUp(db, p.mine, before.id, {})).question).toBe('Ask Appa what made them smile this week.');
+    await s.leave(db, p.theirs, p.id);
+    expect((await s.answerFollowUp(db, p.mine, after.id, {})).question).toBe('Ask what made them smile this week.');
+    const sent: any[] = [];
+    vi.stubEnv('SARVAM_API_KEY', 'test');
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return Response.json({ audios: ['x'] }); }));
+    for (const lang of ['hi', 'ta', undefined]) await s.speakNote(db, p.mine, before.id, { lang });
+    expect(sent.map((x) => x.language_code)).toEqual(['hi-IN', 'ta-IN', 'en-IN']);
+    expect(sent[1].text).toMatch(/[\u0B80-\u0BFF]/);
+  });
   it('rejects a quote the note does not contain, in Tamil too', async () => {
     expect(quoteIsReal('மல்லிகை பூத்திருக்கிறது', 'அப்பா சொன்னார், மல்லிகை பூத்திருக்கிறது!')).toBe(true);
     expect(quoteIsReal('a new dog', jasmine)).toBe(false);

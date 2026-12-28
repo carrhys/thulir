@@ -2,13 +2,13 @@
 import { useState } from 'react';
 import type { NoteView, PlantView } from '@/lib/service';
 import { api, useAction } from './client';
-import { useWords } from './language';
+import { getLang, useWords } from './language';
 import { Icon, Recorder, Sheet } from './ui';
 
 let playing: HTMLAudioElement | null = null;
 /** Bulbul's voice when Sarvam is connected. Otherwise the phone's own, and says so. */
 export async function readAloud(noteId: string, text: string): Promise<string | null> {
-  const { audio } = await api<{ audio: string | null }>(`notes/${noteId}/speak`, {});
+  const { audio } = await api<{ audio: string | null }>(`notes/${noteId}/speak`, { lang: getLang() });
   playing?.pause();
   if (audio) {
     playing = new Audio(audio);
@@ -37,7 +37,7 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
   refresh: () => Promise<void>;
 }) {
   const act = useAction();
-  const { t, tr } = useWords();
+  const { t, tr, ask } = useWords();
   const [about, setAbout] = useState(start?.about ?? people[0]!.id);
   const [draft, setDraft] = useState<{ text: string; language: string; sample: boolean } | null>(null);
   /** Held until it has been written out, so nobody has to say it twice. */
@@ -98,7 +98,7 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
                 <h3>{t('Your earlier notes')}</h3>
                 {mine.map((n) => (
                   <div className="person" key={n.id}>
-                    <div>{n.question ?? n.transcript}</div>
+                    <div>{n.question ? ask(n.question) : n.transcript}</div>
                     <button className="btn line small" onClick={() => { setAbout(n.about ?? about); setNote(n); }}>{t('Open')}</button>
                   </div>
                 ))}
@@ -127,7 +127,7 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
       <Sheet title={t('One more thing')} onClose={onClose} unsent={!!answer.trim()}>
         <form className="sheet" onSubmit={(e) => { e.preventDefault(); void send(`notes/${note.id}/answer`, { answer }, setNote); }}>
           {note.sample && <p className="sample">{t('Sample question, not from Sarvam.')}</p>}
-          <label className="field"><span className="ask">{note.followUp}</span>
+          <label className="field"><span className="ask">{ask(note.followUp ?? '')}</span>
             <textarea value={answer} maxLength={500} onChange={(e) => setAnswer(e.target.value)} /></label>
           {act.error && <p className="error" role="alert">{act.error}</p>}
           <button className="btn main" disabled={act.busy}>{answer.trim() ? t('Find a question') : t('Skip')}</button>
@@ -136,9 +136,9 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
     );
 
   return (
-    <Sheet title={note.status === 'used' ? t('For next time') : t('A question for next time')} onClose={onClose} unsent={editing !== null && editing !== note.question}>
+    <Sheet title={note.status === 'used' ? t('For next time') : t('A question for next time')} onClose={onClose} unsent={editing !== null && editing !== ask(note.question ?? '')}>
       {note.sample && <p className="sample">{t('Sample suggestion, not from Sarvam.')}</p>}
-      {editing === null ? <p className="ask" data-testid="question">{note.question}</p> : (
+      {editing === null ? <p className="ask" data-testid="question">{ask(note.question ?? '')}</p> : (
         <label className="field"><span>{t('Your question')}</span><textarea value={editing} maxLength={300} onChange={(e) => setEditing(e.target.value)} /></label>
       )}
       {note.kind === 'specific' && note.sourceWords ? (
@@ -157,10 +157,10 @@ export function NoteSheet({ v, people, start, onClose, refresh }: {
         <>
           <div className="row">
             {note.status !== 'used' && <button className="btn main" disabled={act.busy} onClick={() => send(`notes/${note.id}`, { status: 'used' }, onClose)}>{t('Use')}</button>}
-            <button className="btn line" onClick={() => setEditing(note.question ?? '')}>{t('Edit')}</button>
+            <button className="btn line" onClick={() => setEditing(ask(note.question ?? ''))}>{t('Edit')}</button>
             <button className="btn line" disabled={act.busy} onClick={() => send(`notes/${note.id}`, { status: 'dismissed' }, onClose)}>{t('Dismiss')}</button>
           </div>
-          <button className="btn line small" disabled={act.busy} onClick={() => act.run(async () => setTold((await readAloud(note.id, note.question!)) ?? ''))}><Icon name="sound" />{t('Read aloud')}</button>
+          <button className="btn line small" disabled={act.busy} onClick={() => act.run(async () => setTold((await readAloud(note.id, ask(note.question!))) ?? ''))}><Icon name="sound" />{t('Read aloud')}</button>
         </>
       )}
       <label className="choice toggle">

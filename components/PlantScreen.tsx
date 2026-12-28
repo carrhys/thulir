@@ -48,7 +48,7 @@ export function PlantScreen({ id }: { id: string }) {
   const [playing, setPlaying] = useState<string[]>([]);
   const [, redraw] = useState(0);
   const act = useAction();
-  const { lang, t, tr, time } = useWords();
+  const { lang, t, tr, ask, time } = useWords();
   const push = usePush();
   // The plant stands clear of whatever it is saying, however long that is.
   const [heading, setHeading] = useState(205);
@@ -273,10 +273,10 @@ export function PlantScreen({ id }: { id: string }) {
           {used[0] && (
             <div className="paper" data-testid="next">
               <h3>{used[0].about ? t('Something to ask {name}', { name: name(used[0].about) }) : t('For next time')}</h3>
-              <p className="ask">{used[0].question}</p>
-              <button className="btn main" onClick={() => call(used[0]!.about, used[0]!.question!)}><Icon name="call" />{t('Call {name}', { name: name(used[0].about) })}</button>
+              <p className="ask">{ask(used[0].question ?? '')}</p>
+              <button className="btn main" onClick={() => call(used[0]!.about, ask(used[0]!.question!))}><Icon name="call" />{t('Call {name}', { name: name(used[0].about) })}</button>
               <div className="row">
-                <button className="btn line small" onClick={() => act.run(async () => setToast((await readAloud(used[0]!.id, used[0]!.question!)) ?? ''))} disabled={act.busy}><Icon name="sound" />{t('Read aloud')}</button>
+                <button className="btn line small" onClick={() => act.run(async () => setToast((await readAloud(used[0]!.id, ask(used[0]!.question!))) ?? ''))} disabled={act.busy}><Icon name="sound" />{t('Read aloud')}</button>
                 <button className="btn line small" onClick={() => setOpen('note')}>{t('See your notes')}</button>
               </div>
             </div>
@@ -285,7 +285,7 @@ export function PlantScreen({ id }: { id: string }) {
             <div className="paper" key={n.id}>
               <h3>{t('{name} shared a note', { name: name(n.by) })}</h3>
               <p>{n.transcript}</p>
-              {n.question && <p><strong>{n.question}</strong></p>}
+              {n.question && <p><strong>{ask(n.question)}</strong></p>}
             </div>
           ))}
 

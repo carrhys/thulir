@@ -168,7 +168,7 @@ export const POST = (req: Request, ctx: Ctx) =>
     if (a === 'invites' && b && c === 'accept') return json(await s.acceptInvite(db, device, b, body));
     if (a === 'notes' && b) {
       if (c === 'answer') return json(await s.answerFollowUp(db, device, b, body));
-      if (c === 'speak') return json(await s.speakNote(db, device, b));
+      if (c === 'speak') return json(await s.speakNote(db, device, b, body));
       if (c === 'delete') return json(await s.deleteNote(db, device, b));
       if (!c) return json(await s.updateNote(db, device, b, body));
     }

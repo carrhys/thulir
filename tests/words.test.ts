@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { openEmbedded } from '@/lib/db';
+import { generalQuestion } from '@/lib/sarvam';
 import { spokenPage } from '@/lib/spoken';
 import { SPOKEN } from '@/lib/words/spoken';
 import { timeThere } from '@/lib/clock';
-import { LANGS, PARTS, firstLang, translate, type Words } from '@/lib/words';
+import { LANGS, PARTS, firstLang, questionIn, translate, type Words } from '@/lib/words';
 
 const SCRIPT = { ta: /[\u0B80-\u0BFF]/, hi: /[\u0900-\u097F]/ };
 const holes = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(String).sort();
@@ -38,6 +39,17 @@ it('has the messages people can run into in every language', () => {
 });
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it('puts its own stand-in questions into the reader’s language, and nobody else’s words', () => {
+  for (const about of ['Appa', null]) for (const lang of ['ta', 'hi'] as const) {
+    const said = questionIn(lang, generalQuestion(about));
+    expect(said).toMatch(SCRIPT[lang]);
+    expect(said.includes('Appa')).toBe(about !== null);
+  }
+  expect(questionIn('ta', 'What is Appa looking forward to?')).toMatch(SCRIPT.ta);
+  expect(questionIn('ta', 'When is Appa’s birthday')).toBe('When is Appa’s birthday');
+  expect(questionIn('en', generalQuestion(null))).toBe('Ask what made them smile this week.');
+});
 
 it('can say every part of the day in every language', () => {
   for (let h = 0; h < 24; h++) {

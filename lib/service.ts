@@ -24,6 +24,8 @@ import { SAMPLE_LETTER, SAMPLE_STORY } from './samples';
 import { storiesFor } from './stories';
 import { readStreak } from './streak';
 import * as sarvam from './sarvam';
+import { guessLanguage } from './languages';
+import { isLang, questionIn } from './words';
 
 const INVITE_DAYS = 7;
 const MAX_FAMILY = 8;
@@ -478,11 +480,11 @@ export async function answerFollowUp(db: Db, device: string, noteId: string, bod
   if (n.status !== 'follow_up') throw new UserError('This question has already been answered.', 409);
   // Skipping is allowed, and leads to the general question.
   const answer = typeof body.answer === 'string' && body.answer.trim() ? cleanText(body.answer, 'your answer', 500) : '';
-  const about = await nameOf(db, n.about_member!);
+  const about = (await one<{ name: string | null }>(db, 'select name from members where id = $1', [n.about_member]))?.name ?? null;
   let s: sarvam.Suggestion;
   if (answer) {
     await spendAiCall(db, device);
-    s = await sarvam.suggest({ note: n.transcript, answer, about });
+    s = await sarvam.suggest({ note: n.transcript, answer, about: about ?? 'them' });
   } else s = { kind: 'general', question: sarvam.generalQuestion(about), sourceWords: null, sample: n.sample };
   const row = await one<NoteRow>(
     db,
@@ -508,11 +510,13 @@ export async function deleteNote(db: Db, device: string, noteId: string) {
   return { ok: true };
 }
 
-export async function speakNote(db: Db, device: string, noteId: string) {
+/** A stand-in question is read in the reader's language, and any other as it is written. */
+export async function speakNote(db: Db, device: string, noteId: string, body: Record<string, unknown> = {}) {
   const n = await myNote(db, device, noteId);
   if (!n.question) throw new UserError('There is no question to read yet.');
   await spendAiCall(db, device);
-  return sarvam.speak(n.question, n.kind === 'general' ? 'en-IN' : n.language);
+  const words = questionIn(isLang(body.lang) ? body.lang : 'en', n.question);
+  return sarvam.speak(words, n.kind === 'general' ? guessLanguage(words) : n.language);
 }
 
 /* ---------- Voice notes to each other ---------- */

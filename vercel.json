@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run check && npm run build",
   "regions": ["iad1"],
   "functions": {
     "app/api/reminders/route.ts": {
