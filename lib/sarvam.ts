@@ -1,6 +1,7 @@
 import { UserError } from './errors';
 import { languageName, looksLike } from './languages';
 import { SAMPLE_LETTER } from './samples';
+import { TTS_MODEL, storyteller } from './voices';
 
 /**
  * The four Sarvam products THULIR uses, called from the server only:
@@ -11,7 +12,7 @@ import { SAMPLE_LETTER } from './samples';
  * Without SARVAM_API_KEY every function returns a sample marked `sample: true`.
  */
 const BASE = 'https://api.sarvam.ai';
-export const MODELS = { stt: 'saaras:v4', chat: 'sarvam-105b', tts: 'bulbul:v3', vision: 'sarvam-vision-v1' } as const;
+export const MODELS = { stt: 'saaras:v4', chat: 'sarvam-105b', tts: TTS_MODEL, vision: 'sarvam-vision-v1' } as const;
 
 const key = () => process.env.SARVAM_API_KEY?.trim() || null;
 export const sarvamIsLive = () => key() !== null;
@@ -194,11 +195,12 @@ const SPOKEN = ['hi-IN', 'bn-IN', 'ta-IN', 'te-IN', 'kn-IN', 'ml-IN', 'mr-IN', '
 
 export async function speak(text: string, language: string): Promise<{ audio: string | null }> {
   if (!sarvamIsLive()) return { audio: null };
+  const language_code = SPOKEN.includes(language) ? language : 'en-IN';
   const out = await call('/text-to-speech', {
     text: text.slice(0, 500),
-    language_code: SPOKEN.includes(language) ? language : 'en-IN',
+    language_code,
     model: MODELS.tts,
-    speaker: 'kavitha',
+    speaker: storyteller(language_code),
   });
   const audio = out.audios?.[0];
   if (!audio) throw new UserError('Sarvam did not return any audio. Try again.', 502);
@@ -313,7 +315,7 @@ export async function readStory(words: string, language: string): Promise<Buffer
   const sound: Buffer[] = [];
   for (const text of inParts(words)) {
     const out = await call('/text-to-speech', {
-      text, language_code: language, model: MODELS.tts, speaker: 'kavitha', pace: 0.95, output_audio_codec: 'mp3',
+      text, language_code: language, model: MODELS.tts, speaker: storyteller(language), pace: 0.95, output_audio_codec: 'mp3',
     });
     if (!out.audios?.[0]) throw new UserError('Sarvam did not return any audio. Try again.', 502);
     sound.push(Buffer.from(out.audios[0], 'base64'));
