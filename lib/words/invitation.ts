@@ -3,7 +3,6 @@ import type { Words } from './index';
 /** The page an invited person opens, and the flowers everyone picks from. */
 export const invitation = {
   'Language': { ta: 'மொழி', hi: 'भाषा' },
-  'A seed for you': { ta: 'உங்களுக்கு ஒரு விதை', hi: 'आपके लिए एक बीज' },
   'Opening your seed': { ta: 'உங்க விதை திறக்குது', hi: 'आपका बीज खुल रहा है' },
   '{name} sent you a seed': { ta: '{name} உங்களுக்கு ஒரு விதை அனுப்பியிருக்காங்க', hi: '{name} ने आपको एक बीज भेजा है' },
   'Accept it and you will grow one plant together, by staying in touch.': { ta: 'ஏத்துக்கோங்க. நீங்க பேசப் பேச, நீங்க சேர்ந்து வளர்க்கிற செடியும் வளரும்.', hi: 'इसे अपनाइए। जैसे-जैसे आप बात करेंगे, आप दोनों का पौधा भी बढ़ेगा।' },

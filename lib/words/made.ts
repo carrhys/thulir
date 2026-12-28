@@ -1,0 +1,33 @@
+import type { Words } from './index';
+
+/** Short pieces the shared code builds in English: times, names of days, lengths and languages. */
+export const made = {
+  '{time} in the morning': { ta: 'காலை {time}', hi: 'सुबह के {time}' },
+  '{time} in the afternoon': { ta: 'மதியம் {time}', hi: 'दोपहर के {time}' },
+  '{time} in the evening': { ta: 'சாயங்காலம் {time}', hi: 'शाम के {time}' },
+  '{time} at night': { ta: 'ராத்திரி {time}', hi: 'रात के {time}' },
+  '{name}’s birthday': { ta: '{name} பிறந்தநாள்', hi: '{name} का जन्मदिन' },
+  '{name}’s anniversary': { ta: '{name} திருமண நாள்', hi: '{name} की सालगिरह' },
+  '{n} week': { ta: '{n} வாரம்', hi: '{n} हफ़्ता' },
+  '{n} weeks': { ta: '{n} வாரம்', hi: '{n} हफ़्ते' },
+  '{n} fortnight': { ta: '{n} ரெண்டு வாரம்', hi: '{n} पखवाड़ा' },
+  '{n} fortnights': { ta: '{n} ரெண்டு வாரம்', hi: '{n} पखवाड़े' },
+  '{n} month': { ta: '{n} மாசம்', hi: '{n} महीना' },
+  '{n} months': { ta: '{n} மாசம்', hi: '{n} महीने' },
+  '{a} and {b} talked. Their flower has both colours.': { ta: '{a}, {b} பேசினாங்க. அவங்க பூவுல ரெண்டு நிறமும் இருக்கு.', hi: '{a} और {b} की बात हुई। उनके फूल में दोनों रंग हैं।' },
+  'Tamil': { ta: 'தமிழ்', hi: 'तमिल' },
+  'Hindi': { ta: 'இந்தி', hi: 'हिंदी' },
+  'English': { ta: 'ஆங்கிலம்', hi: 'अंग्रेज़ी' },
+  'Telugu': { ta: 'தெலுங்கு', hi: 'तेलुगु' },
+  'Malayalam': { ta: 'மலையாளம்', hi: 'मलयालम' },
+  'Kannada': { ta: 'கன்னடம்', hi: 'कन्नड़' },
+  'Bengali': { ta: 'வங்காளம்', hi: 'बांग्ला' },
+  'Marathi': { ta: 'மராத்தி', hi: 'मराठी' },
+  'Gujarati': { ta: 'குஜராத்தி', hi: 'गुजराती' },
+  'Punjabi': { ta: 'பஞ்சாபி', hi: 'पंजाबी' },
+  'Odia': { ta: 'ஒடியா', hi: 'ओड़िया' },
+  'their language': { ta: 'அவங்க மொழி', hi: 'उनकी भाषा' },
+  'You': { ta: 'நீங்க', hi: 'आप' },
+  'Sample family': { ta: 'மாதிரி குடும்பம்', hi: 'नमूने का परिवार' },
+  'One tumbler, extra strong, for your exam week.': { ta: 'ஒரு டம்ளர், ஸ்ட்ராங்கா, உன் பரீட்சை வாரத்துக்கு.', hi: 'एक गिलास, एकदम कड़क, इम्तिहान वाले हफ़्ते के लिए।' },
+} satisfies Words;

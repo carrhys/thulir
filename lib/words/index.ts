@@ -10,6 +10,11 @@
  */
 import { errors } from './errors';
 import { invitation } from './invitation';
+import { made } from './made';
+import { plant } from './plant';
+import { reaching } from './reaching';
+import { reminders } from './reminders';
+import { telling } from './telling';
 
 /** Languages the screens can be read in. `own` is the name in its own script. */
 export const LANGS = [
@@ -20,7 +25,7 @@ export const LANGS = [
 export type Lang = (typeof LANGS)[number]['code'];
 export type Words = Record<string, Record<Exclude<Lang, 'en'>, string>>;
 
-export const PARTS = { ...invitation, ...errors };
+export const PARTS = { ...invitation, ...plant, ...reaching, ...telling, ...reminders, ...made, ...errors };
 export type Key = keyof typeof PARTS;
 export type Vars = Record<string, string | number>;
 
@@ -39,8 +44,8 @@ export const say = (lang: Lang, key: Key, vars: Vars = {}): string =>
   fill(lang === 'en' ? key : (PARTS as Words)[key]![lang], vars);
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Error messages with a name or number inside, turned into something that can recognise them. */
-const PATTERNS = Object.keys(errors).filter((k) => k.includes('{')).map((key) => {
+/** Messages with a name or number inside, turned into something that can recognise them. */
+const PATTERNS = Object.keys({ ...errors, ...made }).filter((k) => k.includes('{')).map((key) => {
   const names = [...key.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
   return { key: key as Key, names, shape: new RegExp(`^${escaped(key).replace(/\\\{\w+\\\}/g, '(.+?)')}$`) };
 });

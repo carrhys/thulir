@@ -34,6 +34,7 @@ export function Sheet({ title, onClose, unsent = false, children }: {
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const { t } = useWords();
   const [recording, setRecording] = useState(false);
   const [asking, setAsking] = useState(false);
   const losing = unsent || recording;
@@ -64,16 +65,16 @@ export function Sheet({ title, onClose, unsent = false, children }: {
       <div className="sheet">
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button className="round" onClick={leave} aria-label="Close">
+          <button className="round" onClick={leave} aria-label={t('Close')}>
             <Icon name="close" />
           </button>
         </div>
         {asking && losing && (
           <div className="sure" role="alert" data-testid="unsent">
-            <p><strong>{recording ? 'Still recording.' : 'This is not saved yet.'}</strong> Closing throws it away.</p>
+            <p><strong>{recording ? t('Still recording.') : t('This is not saved yet.')}</strong> {t('Closing throws it away.')}</p>
             <div className="row">
-              <button type="button" className="btn main small" onClick={() => setAsking(false)}>Keep it</button>
-              <button type="button" className="btn line small" onClick={onClose}>Throw it away</button>
+              <button type="button" className="btn main small" onClick={() => setAsking(false)}>{t('Keep it')}</button>
+              <button type="button" className="btn line small" onClick={onClose}>{t('Throw it away')}</button>
             </div>
           </div>
         )}
@@ -94,13 +95,14 @@ export function SureButton({ label, name, question, yes, busy, onYes }: {
   onYes: () => void;
 }) {
   const [asking, setAsking] = useState(false);
+  const { t } = useWords();
   if (!asking) return <button type="button" className="link" aria-label={name} disabled={busy} onClick={() => setAsking(true)}>{label}</button>;
   return (
     <div className="sure" role="alert">
       <p>{question}</p>
       <div className="row">
         <button type="button" className="btn danger small" disabled={busy} onClick={onYes}>{yes}</button>
-        <button type="button" className="btn line small" disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
+        <button type="button" className="btn line small" disabled={busy} onClick={() => setAsking(false)}>{t('Keep it')}</button>
       </div>
     </div>
   );
@@ -137,6 +139,7 @@ export function ColourPicker({ value, onChange, taken = [] }: { value: string; o
 export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; onDone: (audio: Blob, seconds: number) => void; label: string }) {
   const [state, setState] = useState<'idle' | 'on'>('idle');
   const [at, setAt] = useState(0);
+  const { t, tr } = useWords();
   const [error, setError] = useState('');
   const rec = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -201,12 +204,12 @@ export function Recorder({ seconds = 20, onDone, label }: { seconds?: number; on
         className="record"
         style={{ '--p': `${Math.min(100, (at / seconds) * 100)}%` } as React.CSSProperties}
         onClick={() => (state === 'on' ? rec.current?.stop() : void begin())}
-        aria-label={state === 'on' ? 'Stop recording' : label}
+        aria-label={state === 'on' ? t('Stop recording') : label}
       >
         <Icon name={state === 'on' ? 'stop' : 'mic'} />
       </button>
-      <span role="status">{state === 'on' ? `${Math.max(0, Math.ceil(seconds - at))} seconds left` : label}</span>
-      {error && <p className="error" role="alert">{error}</p>}
+      <span role="status">{state === 'on' ? t('{n} seconds left', { n: Math.max(0, Math.ceil(seconds - at)) }) : label}</span>
+      {error && <p className="error" role="alert">{tr(error)}</p>}
     </div>
   );
 }

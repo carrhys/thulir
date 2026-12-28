@@ -299,6 +299,8 @@ progress::-moz-progress-bar { background: var(--leaf); }
 .languages { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 14px 18px 0; }
 .languages button { min-height: 44px; min-width: 72px; padding: 6px 12px; border: 2px solid transparent; border-radius: 12px; background: none; color: inherit; cursor: pointer; font-weight: 650; }
 .languages button[aria-pressed='true'] { background: var(--paper); color: var(--ink); border-color: currentColor; }
-.wall-head.invited { padding-top: 6px; }
+.sheet .languages { justify-content: flex-start; padding: 0; }
+.sheet .languages button[aria-pressed='true'] { background: #e9f4ea; }
+.wall-head.invited { padding-top: 14px; }
 .invited h1 { font-size: clamp(1.6rem, 7vw, 2.3rem); }
 .invited h1:is(:lang(ta), :lang(hi)) { font-size: clamp(1.4rem, 6vw, 2rem); line-height: 1.3; }

@@ -3,18 +3,20 @@ import { useEffect, useState } from 'react';
 import { hexOf } from '@/lib/colours';
 import type { Gesture } from '@/lib/gestures';
 import type { PlantView } from '@/lib/service';
+import type { Key } from '@/lib/words';
 import { api, useAction } from './client';
+import { useWords } from './language';
 import { Icon, Sheet } from './ui';
 
 type Person = PlantView['people'][number];
 
-export const GIFTS: Record<Gesture, { name: string; left: string }> = {
-  thanks: { name: 'Thank you', left: 'lit a lamp to say thank you' },
-  sorry: { name: 'Sorry', left: 'left a closed bud to say sorry' },
-  coffee: { name: 'Filter coffee', left: 'left you a filter coffee' },
-  jasmine: { name: 'Jasmine', left: 'left you a string of jasmine' },
-  mango: { name: 'A mango', left: 'left you a mango' },
-  laddu: { name: 'Laddus', left: 'left you laddus' },
+export const GIFTS: Record<Gesture, { name: Key; left: Key }> = {
+  thanks: { name: 'Thank you', left: '{name} lit a lamp to say thank you' },
+  sorry: { name: 'Sorry', left: '{name} left a closed bud to say sorry' },
+  coffee: { name: 'Filter coffee', left: '{name} left you a filter coffee' },
+  jasmine: { name: 'Jasmine', left: '{name} left you a string of jasmine' },
+  mango: { name: 'A mango', left: '{name} left you a mango' },
+  laddu: { name: 'Laddus', left: '{name} left you laddus' },
 };
 const KINDS = Object.keys(GIFTS) as Gesture[];
 
@@ -36,43 +38,44 @@ export function GiveSheet({ v, people, to, onClose, onSent, refresh }: {
 }) {
   const act = useAction();
   const here = people.filter((p) => p.status === 'active');
+  const { t } = useWords();
   const [who, setWho] = useState(here.find((p) => p.id === to)?.id ?? here[0]?.id ?? '');
   const [kind, setKind] = useState<Gesture>('thanks');
   const [words, setWords] = useState('');
   const person = here.find((p) => p.id === who);
   if (!person)
-    return <Sheet title="Leave something" onClose={onClose}><p>Nobody else has joined yet. Send the seed first, and then you can leave them something.</p></Sheet>;
+    return <Sheet title={t('Leave something')} onClose={onClose}><p>{t('Nobody else has joined yet. Send the seed first, and then you can leave them something.')}</p></Sheet>;
   const send = (thenVoice: boolean) =>
     act.run(async () => {
       await api(`plants/${v.id}/gestures`, { kind, toId: who, words });
       await refresh();
-      onSent(`${person.name} will find it beside the plant.`, thenVoice ? who : null);
+      onSent(t('{name} will find it beside the plant.', { name: person.name! }), thenVoice ? who : null);
     });
   return (
-    <Sheet title={here.length > 1 ? 'Leave something' : `Leave ${person.name} something`} onClose={onClose} unsent={!!words.trim()}>
+    <Sheet title={here.length > 1 ? t('Leave something') : t('Leave {name} something', { name: person.name! })} onClose={onClose} unsent={!!words.trim()}>
       {here.length > 1 && (
         <fieldset>
-          <legend>Who is it for?</legend>
+          <legend>{t('Who is it for?')}</legend>
           {here.map((p) => (
             <label key={p.id} className="choice"><input type="radio" name="who" checked={who === p.id} onChange={() => setWho(p.id)} /><span className="knot" style={{ background: hexOf(p.colour) }} />{p.name}</label>
           ))}
         </fieldset>
       )}
       <fieldset>
-        <legend>What would you like to leave?</legend>
+        <legend>{t('What would you like to leave?')}</legend>
         <div className="gifts">
           {KINDS.map((k) => (
-            <label key={k} className="gift"><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /><GiftIcon kind={k} />{GIFTS[k].name}</label>
+            <label key={k} className="gift"><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /><GiftIcon kind={k} />{t(GIFTS[k].name)}</label>
           ))}
         </div>
       </fieldset>
-      <label className="field"><span>A few words, if you like</span><input type="text" maxLength={140} value={words} onChange={(e) => setWords(e.target.value)} /></label>
-      <p className="soft">Only {person.name} sees it. You are not told when it is opened, and it earns no leaves.</p>
-      {v.sample && <p className="sample">{person.name} is part of the sample family, so nobody would see it. Plant your own seed to send one.</p>}
+      <label className="field"><span>{t('A few words, if you like')}</span><input type="text" maxLength={140} value={words} onChange={(e) => setWords(e.target.value)} /></label>
+      <p className="soft">{t('Only {name} sees it. You are not told when it is opened, and it earns no leaves.', { name: person.name! })}</p>
+      {v.sample && <p className="sample">{t('{name} is part of the sample family, so nobody would see it. Plant your own seed to send one.', { name: person.name! })}</p>}
       {act.error && <p className="error" role="alert">{act.error}</p>}
       <div className="row">
-        <button className="btn main" disabled={act.busy || v.sample} onClick={() => send(false)}>Leave it for {person.name}</button>
-        <button className="btn line" disabled={act.busy || v.sample} onClick={() => send(true)}><Icon name="mic" />Add my voice too</button>
+        <button className="btn main" disabled={act.busy || v.sample} onClick={() => send(false)}>{t('Leave it for {name}', { name: person.name! })}</button>
+        <button className="btn line" disabled={act.busy || v.sample} onClick={() => send(true)}><Icon name="mic" />{t('Add my voice too')}</button>
       </div>
     </Sheet>
   );
@@ -81,7 +84,8 @@ export function GiveSheet({ v, people, to, onClose, onSent, refresh }: {
 export function GiftCard({ v, gift, onCall, refresh }: { v: PlantView; gift: PlantView['gestures'][number]; onCall: (id: string) => void; refresh: () => Promise<void> }) {
   const act = useAction();
   const from = v.people.find((p) => p.id === gift.from);
-  const name = from?.name ?? 'Someone who was here';
+  const { t, tr } = useWords();
+  const name = from?.name ?? t('Someone who was here');
   // Being on screen is being seen: from now it stays for a day.
   useEffect(() => { if (!gift.seen) void api(`plants/${v.id}/gestures/${gift.id}/seen`, {}).catch(() => {}); }, [gift.id]);
   return (
@@ -89,14 +93,14 @@ export function GiftCard({ v, gift, onCall, refresh }: { v: PlantView; gift: Pla
       <div className="with-face">
         <GiftIcon kind={gift.kind} />
         <div>
-          <h2>{name} {GIFTS[gift.kind].left}</h2>
-          {gift.words && <p>“{gift.words}”</p>}
-          <p className="soft">Only you can see this.</p>
+          <h2>{t(GIFTS[gift.kind].left, { name })}</h2>
+          {gift.words && <p>“{v.sample ? tr(gift.words) : gift.words}”</p>}
+          <p className="soft">{t('Only you can see this.')}</p>
         </div>
       </div>
       <div className="row">
-        {from?.status === 'active' && <button className="btn line small" onClick={() => onCall(gift.from)}>Call {name}</button>}
-        <button className="btn line small" disabled={act.busy} onClick={() => act.run(async () => { await api(`plants/${v.id}/gestures/${gift.id}/away`, {}); await refresh(); })}>Put it away</button>
+        {from?.status === 'active' && <button className="btn line small" onClick={() => onCall(gift.from)}>{t('Call {name}', { name })}</button>}
+        <button className="btn line small" disabled={act.busy} onClick={() => act.run(async () => { await api(`plants/${v.id}/gestures/${gift.id}/away`, {}); await refresh(); })}>{t('Put it away')}</button>
       </div>
       {act.error && <p className="error" role="alert">{act.error}</p>}
     </div>

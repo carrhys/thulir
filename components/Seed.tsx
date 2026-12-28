@@ -21,7 +21,6 @@ export function Seed({ token }: { token: string }) {
     if (v?.state === 'joined') router.replace(`/p/${v.plantId}`);
   }, [v, router]);
 
-  useEffect(() => { document.title = t('A seed for you'); }, [t]);
   const [h, p] = !v ? [t('Opening your seed')]
     : v.state === 'open' ? [t('{name} sent you a seed', { name: v.from }), t('Accept it and you will grow one plant together, by staying in touch.')]
     : v.state === 'waiting' ? [t('Your seed is planted'), t('{name} will check it is really you. This page opens your plant as soon as they do.', { name: v.from })]

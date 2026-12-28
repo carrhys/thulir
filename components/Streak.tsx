@@ -1,30 +1,34 @@
 'use client';
 import type { PlantView } from '@/lib/service';
 import { REWARDS, rounds } from '@/lib/streak';
+import { Rich } from './Rich';
+import { useWords } from './language';
 import { Sheet } from './ui';
 
 export const earned = (best: number) => REWARDS.filter((r) => best >= r.at).map((r) => r.id);
 
-function standing(v: PlantView): string {
+function standing(v: PlantView, { t, tr }: ReturnType<typeof useWords>): string {
   const s = v.streak;
-  const by = s.daysLeft === 0 ? 'today' : s.daysLeft === 1 ? 'by tomorrow' : `in the next ${s.daysLeft + 1} days`;
-  if (s.safe) return 'You have talked in this round, so it’s safe.';
-  if (s.held) return 'You tried, and trying counts. The streak is safe, and a talk makes it longer.';
-  if (!s.count) return s.best ? `Your best was ${rounds(s.best, v.rhythm)}. Talk ${by} to start a new one.` : `Talk ${by} to start one.`;
-  return `Talk ${by} to keep it going.`;
+  const by = s.daysLeft === 0 ? t('today') : s.daysLeft === 1 ? t('by tomorrow') : t('in the next {n} days', { n: s.daysLeft + 1 });
+  if (s.safe) return t('You have talked in this round, so it’s safe.');
+  if (s.held) return t('You tried, and trying counts. The streak is safe, and a talk makes it longer.');
+  if (!s.count) return s.best ? t('Your best was {rounds}. Talk {when} to start a new one.', { rounds: tr(rounds(s.best, v.rhythm)), when: by }) : t('Talk {when} to start one.', { when: by });
+  return t('Talk {when} to keep it going.', { when: by });
 }
 
 export function StreakSheet({ v, onClose }: { v: PlantView; onClose: () => void }) {
+  const words = useWords();
+  const { t, tr, lang } = words;
   const { count, best } = v.streak;
   const next = REWARDS.find((r) => best < r.at);
   const from = [...REWARDS].reverse().find((r) => best >= r.at)?.at ?? 0;
   return (
-    <Sheet title={count ? `${rounds(count, v.rhythm)} in a row` : 'Your streak'} onClose={onClose}>
-      <p>{standing(v)}</p>
+    <Sheet title={count ? t('{rounds} in a row', { rounds: tr(rounds(count, v.rhythm)) }) : t('Your streak')} onClose={onClose}>
+      <p>{standing(v, words)}</p>
       {next && (
         <div>
-          <p><strong>Next: {next.name.toLowerCase()}</strong>, at {rounds(next.at, v.rhythm)}</p>
-          <progress max={next.at - from} value={Math.max(0, count - from)} aria-label={`${count} of ${next.at}`} />
+          <p><Rich>{t('**Next: {reward}**, at {rounds}', { reward: lang === 'en' ? next.name.toLowerCase() : t(next.name), rounds: tr(rounds(next.at, v.rhythm)) })}</Rich></p>
+          <progress max={next.at - from} value={Math.max(0, count - from)} aria-label={t('{n} of {all}', { n: count, all: next.at })} />
         </div>
       )}
       <ul className="rewards">
@@ -33,12 +37,12 @@ export function StreakSheet({ v, onClose }: { v: PlantView; onClose: () => void 
           return (
             <li key={r.id} data-got={got}>
               <RewardIcon id={r.id} />
-              <span><strong>{r.name}</strong><br /><span className="soft">{got ? r.about : `At ${rounds(r.at, v.rhythm)} in a row`}</span></span>
+              <span><strong>{t(r.name)}</strong><br /><span className="soft">{got ? t(r.about) : t('At {rounds} in a row', { rounds: tr(rounds(r.at, v.rhythm)) })}</span></span>
             </li>
           );
         })}
       </ul>
-      <p className="soft">Rewards and flowers stay for good, even when a streak ends. They can’t be bought.</p>
+      <p className="soft">{t('Rewards and flowers stay for good, even when a streak ends. They can’t be bought.')}</p>
     </Sheet>
   );
 }
