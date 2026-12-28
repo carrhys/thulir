@@ -9,6 +9,7 @@
  */
 import { schedule, type Mood, type Rhythm, type Stage } from './plant';
 import { rounds } from './streak';
+import { say, translate, type Lang } from './words';
 
 export type Tongue = 'ta' | 'en';
 export type Step = 'hello' | 'sad' | 'angry' | 'dramatic' | 'asleep' | 'faded' | 'goodbye';
@@ -20,7 +21,7 @@ interface Script {
   id: string;
   ta: string;
   means: string;
-  /** The same sense in Hindi, to read on screen. It is not recorded, so the plant never says it. */
+  /** The same sense in Hindi, to read. It is not recorded, so the plant never says it. */
   hi: string;
   en: string;
 }
@@ -186,15 +187,15 @@ export function sayNow(p: {
 }
 
 const MARK: Record<Step, string> = { hello: '🌱', sad: '🥺', angry: '😤', dramatic: '😭', asleep: '😴', faded: '🥀', goodbye: '🌱' };
-/** The same line as on screen, as a notification. */
-export function lineFor(step: Step, seed: string, drama: boolean, tongue: Tongue): Line {
+/** A notification is read, not heard, so it follows the language of the screens. */
+export function lineFor(step: Step, seed: string, drama: boolean, lang: Lang): Line {
   const s = drama ? pick(DRAMA[step], seed + step) : CALM.hello;
-  return { title: `${tongue === 'ta' ? 'உங்க செடி பேசுது' : 'Your plant has something to say'} ${drama ? MARK[step] : '🌱'}`, body: s[tongue] };
+  return { title: `${say(lang, 'Your plant has something to say')} ${drama ? MARK[step] : '🌱'}`, body: s[lang] };
 }
 
-export function streakLine(count: number, rhythm: Rhythm, drama: boolean): Line {
+export function streakLine(count: number, rhythm: Rhythm, drama: boolean, lang: Lang = 'en'): Line {
   return {
-    title: `Your streak of ${rounds(count, rhythm)} ends tonight 🔥`,
-    body: drama ? 'I would never pressure you. I have only told every plant on this street about it.' : 'One conversation today keeps it going. Your rewards stay either way.',
+    title: `${say(lang, 'Your streak of {rounds} ends tonight', { rounds: translate(lang, rounds(count, rhythm)) })} 🔥`,
+    body: say(lang, drama ? 'I would never pressure you. I have only told every plant on this street about it.' : 'One conversation today keeps it going. Your rewards stay either way.'),
   };
 }

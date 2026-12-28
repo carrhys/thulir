@@ -184,3 +184,24 @@ it('gives the sample family a streak and a birthday', async () => {
   expect(v.streak).toMatchObject({ count: 5, best: 5 });
   expect(v.dates[0]).toMatchObject({ name: 'Paatti’s birthday', inDays: 5 });
 });
+
+it('writes to each phone in the language its owner reads', async () => {
+  const d = await phone();
+  const p = await plant(d);
+  const on = (lang: unknown) => subscribe(db, d, { endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: 'a', auth: 'b' }, timeZone: 'Asia/Kolkata', lang });
+  await r.addDate(db, d, p.id, { kind: 'birthday', memberId: p.appa, month: 1, day: 13 });
+  await r.addDate(db, d, p.id, { kind: 'other', who: 'Pongal', month: 1, day: 14 });
+  const said = () => send.mock.calls.map((c) => JSON.parse(c[1] as string) as { title: string; body: string });
+  await on('hi');
+  expect(await run(1, 18)).toEqual(['एक हफ़्ते में Appa का जन्मदिन 📅']);
+  await on('ta');
+  expect(await run(2, 18)).toEqual(['அடுத்த வாரம் Pongal 📅']);
+  await on('hi');
+  await run(11, 18);
+  expect(said()).toHaveLength(1);
+  expect(said()[0]!.title).toMatch(/[\u0900-\u097F]/);
+  expect(said()[0]!.body).toMatch(/[\u0900-\u097F]/);
+  await on('xx');
+  await r.tryMood(db, d, p.id, { step: 'sad' });
+  expect(said().at(-1)!.title).toBe('Your plant has something to say 🥺');
+});

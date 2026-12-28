@@ -2,6 +2,7 @@ import * as webpush from 'web-push';
 import { randomBytes } from 'node:crypto';
 import type { Queryable } from './db';
 import { UserError } from './errors';
+import { isLang, type Lang } from './words';
 
 /** Phone notifications. A phone hears from the plant only after its owner turns them on. */
 
@@ -27,6 +28,8 @@ export interface Subscription {
   p256dh: string;
   auth: string;
   time_zone: string;
+  /** What its owner reads Thulir in, so notifications match the screens. */
+  lang: Lang;
 }
 
 /** The addresses browsers really use. Anything else could aim this server at a stranger. */
@@ -67,9 +70,9 @@ export async function subscribe(q: Queryable, device: string, body: Record<strin
     /* An unknown zone: keep the usual one. */
   }
   await q.query(
-    `insert into push_subs values ($1,$2,$3,$4,$5,$6,$7) on conflict (endpoint) do update
-     set device_id = excluded.device_id, p256dh = excluded.p256dh, auth = excluded.auth, time_zone = excluded.time_zone, created_at = excluded.created_at`,
-    [randomBytes(12).toString('base64url'), device, body.endpoint, p256dh, auth, zone, Date.now()]);
+    `insert into push_subs (id, device_id, endpoint, p256dh, auth, time_zone, created_at, lang) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (endpoint) do update
+     set device_id = excluded.device_id, p256dh = excluded.p256dh, auth = excluded.auth, time_zone = excluded.time_zone, created_at = excluded.created_at, lang = excluded.lang`,
+    [randomBytes(12).toString('base64url'), device, body.endpoint, p256dh, auth, zone, Date.now(), isLang(body.lang) ? body.lang : 'en']);
   await q.query(
     'delete from push_subs where device_id = $1 and id not in (select id from push_subs where device_id = $1 order by created_at desc limit $2)',
     [device, MAX_PHONES]);

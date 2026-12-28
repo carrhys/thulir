@@ -1,6 +1,7 @@
 /** Birthdays, anniversaries and other yearly days. Pure functions. */
 import { DAY } from './plant';
 import type { Line } from './moods';
+import { say, translate, type Key, type Lang } from './words';
 
 export type DateKind = 'birthday' | 'anniversary' | 'other';
 export interface SpecialDay {
@@ -36,17 +37,21 @@ export type When = 'week' | 'eve' | 'today';
 export const whenFor = (inDays: number): When | null => (inDays === 7 ? 'week' : inDays === 1 ? 'eve' : inDays === 0 ? 'today' : null);
 
 /** The person whose birthday it is hears only on the day itself. Without `names`, nothing says whose day it is, because a locked phone shows this to anyone. */
-export function dateLine(d: Pick<SpecialDay, 'kind' | 'who'>, when: When, theirs: boolean, names: boolean): Line | null {
-  if (!names) {
-    if (theirs) return when === 'today' ? { title: 'Happy birthday 🎂', body: 'From me and the whole pot. I put on my best leaves.' } : null;
-    const what = d.kind === 'birthday' ? 'A birthday' : d.kind === 'anniversary' ? 'An anniversary' : 'A special day';
-    if (when === 'week') return { title: `${what} is in a week 📅`, body: 'Open Thulir to see whose. Plenty of time to plan.' };
-    if (when === 'eve') return { title: `${what} is tomorrow 🎁`, body: 'Keep five minutes free to call. Open Thulir to see who.' };
-    return { title: `${what} is today 🎉`, body: 'Open Thulir, then call before everyone else does.' };
+export function dateLine(d: Pick<SpecialDay, 'kind' | 'who'>, when: When, theirs: boolean, names: boolean, lang: Lang = 'en'): Line | null {
+  const line = (title: Key, mark: string, body: Key, name = ''): Line => ({ title: `${say(lang, title, { name })} ${mark}`, body: say(lang, body) });
+  if (theirs) {
+    if (when !== 'today') return null;
+    return line(names ? 'Happy birthday, {name}' : 'Happy birthday', '🎂', 'From me and the whole pot. I put on my best leaves.', d.who);
   }
-  if (theirs) return when === 'today' ? { title: `Happy birthday, ${d.who} 🎂`, body: 'From me and the whole pot. I put on my best leaves.' } : null;
-  const name = nameOfDay(d);
-  if (when === 'week') return { title: `${name} is in a week 📅`, body: 'Plenty of time to plan something. I will be checking.' };
-  if (when === 'eve') return { title: `${name} is tomorrow 🎁`, body: 'Keep five minutes free to call. I’ll wear my good flowers.' };
-  return { title: `Today is ${name} 🎉`, body: 'Call before everyone else does. I want us to be first.' };
+  if (!names) {
+    const what = d.kind === 'birthday' ? 'A birthday' : d.kind === 'anniversary' ? 'An anniversary' : 'A special day';
+    if (when === 'week') return line(`${what} is in a week`, '📅', 'Open Thulir to see whose. Plenty of time to plan.');
+    if (when === 'eve') return line(`${what} is tomorrow`, '🎁', 'Keep five minutes free to call. Open Thulir to see who.');
+    return line(`${what} is today`, '🎉', 'Open Thulir, then call before everyone else does.');
+  }
+  // A day someone named themselves stays exactly as they typed it.
+  const name = d.kind === 'other' ? d.who : translate(lang, nameOfDay(d));
+  if (when === 'week') return line('{name} is in a week', '📅', 'Plenty of time to plan something. I will be checking.', name);
+  if (when === 'eve') return line('{name} is tomorrow', '🎁', 'Keep five minutes free to call. I’ll wear my good flowers.', name);
+  return line('Today is {name}', '🎉', 'Call before everyone else does. I want us to be first.', name);
 }

@@ -49,7 +49,7 @@ The plant is a live 3D scene drawn with Three.js. Its leaves, petals, pot and fl
 
 ## Languages on screen
 
-People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. Every screen is in all three. Two things are not yet: notifications on a locked phone are in English, and apart from its first greeting the plant itself speaks only Tamil or English.
+People can read Thulir in Tamil, Hindi or English, each on their own phone. It starts in the phone's language. The words are in [`lib/words`](lib/words), one file for each part of the app, with the English sentence as the key: `t('Accept the seed')`. Adding a language to `LANGS` makes the type checker list every line still missing. Every screen and every notification is in all three. Apart from its first greeting, the plant itself speaks aloud only in Tamil or English.
 
 ## The first visit
 

@@ -80,6 +80,7 @@ create table if not exists pushes (
   day text not null, nudge boolean not null, at double precision not null, primary key (device_id, key));
 create table if not exists prefs (
   member_id text primary key references members(id) on delete cascade, drama boolean not null default false);
+alter table push_subs add column if not exists lang text not null default 'en';
 alter table prefs add column if not exists tongue text not null default 'ta';
 alter table prefs add column if not exists names boolean not null default false;
 alter table prefs add column if not exists place text not null default 'home';

@@ -6,6 +6,7 @@ import { UserError } from './errors';
 import { faceOf, lineFor, stepFor, streakLine, type Line, type Step, type Tongue } from './moods';
 import { localDay, type Mood } from './plant';
 import { sendTo, type Message, type Subscription } from './push';
+import type { Lang } from './words';
 import { cleanText, open, spend, stateOf, type MemberRow, type PlantRow } from './service';
 
 const MAX_DATES = 40;
@@ -95,7 +96,9 @@ export async function setPrefs(db: Db, device: string, plantId: string, body: Re
 /* ---------- Sending ---------- */
 
 const face = (m: Mood | 'party') => `/faces/${m}.png`;
-interface Due extends Line {
+interface Due {
+  /** In the language of each phone it goes to. */
+  line: (lang: Lang) => Line;
   key: string;
   nudge: boolean;
   icon: string;
@@ -106,23 +109,24 @@ async function due(q: Queryable, plant: PlantRow, me: MemberRow, now: number, to
   const { state, streak, pauses } = await stateOf(q, plant, now);
   // A pause stops everything the plant would say to this person.
   if (pauses.some((p) => p.member_id === me.id && p.to_at === null)) return [];
-  const { drama, tongue, names } = await prefsOf(q, me.id);
+  const { drama, names } = await prefsOf(q, me.id);
   const out: Due[] = [];
   for (const d of await datesOf(q, plant.id)) {
     const { on, inDays } = nextTime(d, today);
     const when = whenFor(inDays);
-    const line = when && dateLine(d, when, d.kind === 'birthday' && d.member_id === me.id, names);
-    if (line) out.push({ ...line, key: `date:${d.id}:${on}:${when}`, nudge: false, icon: face(when === 'today' ? 'party' : 'cheerful') });
+    if (!when) continue;
+    const line = (lang: Lang) => dateLine(d, when, d.kind === 'birthday' && d.member_id === me.id, names, lang);
+    if (line('en')) out.push({ line: (lang) => line(lang)!, key: `date:${d.id}:${on}:${when}`, nudge: false, icon: face(when === 'today' ? 'party' : 'cheerful') });
   }
   if (state.frozen || state.held) return out;
   if (streak.count >= 2 && !streak.safe && !streak.held && streak.daysLeft === 0)
-    out.push({ ...streakLine(streak.count, plant.rhythm, drama), key: `streak:${plant.id}:${streak.lastDay}`, nudge: true, icon: face(drama ? 'dramatic' : 'hopeful') });
+    out.push({ line: (lang) => streakLine(streak.count, plant.rhythm, drama, lang), key: `streak:${plant.id}:${streak.lastDay}`, nudge: true, icon: face(drama ? 'dramatic' : 'hopeful') });
   const step = stepFor(plant.rhythm, state.quietDays, drama);
   const spell = `quiet:${plant.id}:${state.since}:`;
   // Saying "I'll stop now" makes sense only to someone who has been hearing from the plant.
   if (step && (step !== 'goodbye' || sentBefore(spell)))
     out.push({
-      ...lineFor(step, spell, drama, tongue),
+      line: (lang) => lineFor(step, spell, drama, lang),
       key: spell + (drama ? step : `gentle${state.quietDays}`), nudge: true, icon: face(drama ? faceOf(step) : 'hopeful'),
     });
   return out;
@@ -133,8 +137,8 @@ async function deliver(q: Queryable, subs: Subscription[], plantId: string, d: D
   const mine = await q.query('insert into pushes values ($1,$2,$3,$4,$5) on conflict do nothing returning key', [
     subs[0]!.device_id, d.key, day, d.nudge, Date.now()]);
   if (!mine.length) return false;
-  const message: Message = { title: d.title, body: d.body, icon: d.icon, url: `/p/${plantId}`, tag: d.nudge ? `mood:${plantId}` : d.key };
-  const sent = await Promise.all(subs.map((s) => sendTo(q, s, message)));
+  const message: Omit<Message, 'title' | 'body'> = { icon: d.icon, url: `/p/${plantId}`, tag: d.nudge ? `mood:${plantId}` : d.key };
+  const sent = await Promise.all(subs.map((s) => sendTo(q, s, { ...d.line(s.lang), ...message })));
   if (sent.some(Boolean)) return true;
   await q.query('delete from pushes where device_id = $1 and key = $2', [subs[0]!.device_id, d.key]);
   return false;
@@ -209,14 +213,13 @@ export async function remindDemo(db: Queryable, plantId: string): Promise<void> 
 const SAMPLES: Step[] = ['hello', 'sad', 'angry', 'dramatic'];
 /** Lets someone hear the plant in a chosen mood on their own phone. */
 export async function tryMood(db: Db, device: string, plantId: string, body: Record<string, unknown>) {
-  const { me } = await open(db, plantId, device);
+  await open(db, plantId, device);
   if (!SAMPLES.includes(body.step as Step)) throw new UserError('Choose a mood.');
   const step = body.step as Step;
   await spend(db, `push:${device}`, TESTS_A_DAY, 'The plant has done enough acting for today. Try again tomorrow.');
   const subs = await db.query<Subscription>('select * from push_subs where device_id = $1', [device]);
-  const { tongue } = await prefsOf(db, me.id);
-  const line = lineFor(step, randomBytes(4).toString('hex'), true, tongue);
-  const sent = await Promise.all(subs.map((s) => sendTo(db, s, { ...line, icon: face(faceOf(step)), url: `/p/${plantId}`, tag: `mood:${plantId}` })));
+  const seed = randomBytes(4).toString('hex');
+  const sent = await Promise.all(subs.map((s) => sendTo(db, s, { ...lineFor(step, seed, true, s.lang), icon: face(faceOf(step)), url: `/p/${plantId}`, tag: `mood:${plantId}` })));
   if (!sent.some(Boolean)) throw new UserError('It did not reach this phone. Turn reminders off and on again.', 409);
   return { ok: true };
 }

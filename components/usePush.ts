@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './client';
+import { getLang } from './language';
 
 /**
  * unsupported: this browser cannot do it. install: an iPhone that must first add
@@ -10,9 +11,9 @@ export type PushState = 'checking' | 'unsupported' | 'install' | 'blocked' | 'of
 
 const bytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const save = (sub: PushSubscription) =>
-  api('push/on', { ...sub.toJSON(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  api('push/on', { ...sub.toJSON(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: getLang() });
 
-/** Gives the server this browser's address again, if notifications are on here. */
+/** Gives the server this browser's address and language again, if notifications are on here. */
 export async function renewPush() {
   const reg = await navigator.serviceWorker?.getRegistration();
   const sub = await reg?.pushManager?.getSubscription();
