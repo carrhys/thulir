@@ -75,5 +75,6 @@ assert.equal(v.rhythm, 'weekly');
 assert.ok(v.streak.earned >= 4, 'rewards are kept');
 await page.getByText('How often do you hope to talk?').scrollIntoViewIfNeeded();
 await snap('4-settings');
-await post(`plants/${id}/leave`, {});
+// Both leave, which deletes the plant.
+for (const who of [page, hers]) assert.equal((await post(`plants/${id}/leave`, {}, who)).status, 200);
 await browser.close();
