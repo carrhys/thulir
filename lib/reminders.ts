@@ -188,6 +188,8 @@ export async function runReminders(db: Queryable, now = Date.now()): Promise<num
     }
   }
   await db.query('delete from pushes where at < $1', [now - 400 * 86_400_000]);
+  // Nobody can play the recording in an invitation that no longer works.
+  await db.query('update invites set voice = null, voice_type = null where voice is not null and (revoked or expires_at < $1)', [now]);
   return sent;
 }
 

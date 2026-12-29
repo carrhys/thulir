@@ -146,7 +146,7 @@ Choices made where the brief left a rule open:
 
 ## Privacy
 
-- Audio for a note to yourself is held in memory for one request and is not saved by THULIR. An invitation's voice message is saved until it is accepted.
+- Audio for a note to yourself is held in memory for one request and is not saved by THULIR. An invitation's voice message is saved until the invitation is accepted, replaced by a new one, or runs out after seven days.
 - Sarvam may keep recordings of stories and notes, and use them to improve its AI. The app says so before anyone records. What Sarvam keeps is set in the Sarvam workspace, under data retention and model training; if you change those settings, change the wording in `components/StorySheets.tsx` and `components/NoteSheet.tsx` too.
 - Notes are private to the phone that made them and shared one at a time.
 - Voice notes between members are stored so the other person can play them. Only the two of them can. They are deleted after 30 days, when either person deletes them, or when either leaves. They are not sent to Sarvam. The sender is not told whether a note was played.

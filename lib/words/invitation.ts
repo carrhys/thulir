@@ -23,6 +23,7 @@ export const invitation = {
   'Accept the seed': { ta: 'விதையை ஏத்துக்கிறேன்', hi: 'बीज अपनाएँ' },
   'Nothing to install. Your calls stay on the app you already use, and Thulir never listens to them.': { ta: 'எதுவும் இன்ஸ்டால் பண்ண வேண்டாம். எப்பவும் பேசுற ஆப்லயே பேசுங்க. உங்க பேச்சைத் துளிர் ஒருபோதும் கேட்காது.', hi: 'कुछ इंस्टॉल नहीं करना है। जिस ऐप से बात करते हैं, उसी से करते रहिए। तुलिर आपकी बातें कभी नहीं सुनता।' },
   'Open your plant': { ta: 'உங்க செடியைத் திறங்க', hi: 'अपना पौधा खोलिए' },
+  'This page is not here': { ta: 'இந்தப் பக்கம் இங்க இல்ல', hi: 'यह पेज यहाँ नहीं है' },
   'Go to Thulir': { ta: 'துளிருக்குப் போங்க', hi: 'तुलिर पर जाइए' },
   'A pot with a small new sprout': { ta: 'சின்ன முளை விட்ட ஒரு தொட்டி', hi: 'गमले में एक नन्हा अंकुर' },
   'Your flower': { ta: 'உங்க பூ', hi: 'आपका फूल' },

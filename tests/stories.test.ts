@@ -86,7 +86,7 @@ describe('story fruit', () => {
     const f = await family();
     const { id } = await t.addStory(db, f.paatti, f.id, { words: TAMIL, language: 'ta-IN', hearers: JSON.stringify([f.who.Kavi]) }, voice);
     const asked = sarvamSays('Jasmine at the gate', ENGLISH, 'WORDS: water it every day\nASK: Did Thatha sing to it too?');
-    await t.prepareStory(db, id);
+    await t.prepareStory(db, f.paatti, id);
     expect(asked).toHaveLength(4);
     expect(await t.translate(db, f.kavi, f.id, id)).toMatchObject({ language: 'English', words: ENGLISH, question: 'Did Thatha sing to it too?', byHand: false });
     expect((await t.read(db, f.kavi, f.id, id)).audio).toMatch(/reading$/);

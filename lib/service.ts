@@ -36,6 +36,8 @@ const VOICE_DAYS = 30;
 const VOICES_PER_DEVICE = 10;
 /** Keeps recordings well inside the free database's space. */
 const VOICE_SPACE = 250_000_000;
+const INVITE_VOICES_PER_DEVICE = 20;
+const INVITE_VOICE_SPACE = 50_000_000;
 const AI_CALLS_PER_DEVICE = 60;
 const AI_CALLS_TOTAL = 1500;
 
@@ -228,7 +230,14 @@ export async function createInvite(
     const m = await one<MemberRow>(q, 'select * from members where id = $1 and plant_id = $2', [memberId, plantId]);
     if (!m || m.status === 'left' || m.id === me.id) throw new UserError('Choose someone to invite.');
     if (m.device_id) throw new UserError(`${m.name} has already joined.`);
-    await q.query('update invites set revoked = true where member_id = $1 and accepted_at is null', [m.id]);
+    // The recording goes with the link it was made for.
+    await q.query('update invites set revoked = true, voice = null, voice_type = null where member_id = $1 and accepted_at is null', [m.id]);
+    if (voice) {
+      const { used } = (await one<{ used: number }>(
+        q, 'select coalesce(sum(octet_length(voice)), 0)::double precision as used from invites'))!;
+      if (used + voice.bytes.byteLength > INVITE_VOICE_SPACE) throw new UserError('Thulir has no room for more voice notes right now. Try again later.', 507);
+      await spend(q, `invite:${device}`, INVITE_VOICES_PER_DEVICE, 'That is enough voice notes for today. How about a call?');
+    }
     const token = secret();
     await q.query(
       `insert into invites (id, plant_id, member_id, created_by, token_hash, expires_at, voice, voice_type)

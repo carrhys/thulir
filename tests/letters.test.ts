@@ -100,7 +100,7 @@ describe('old letters', () => {
         system.startsWith('You name') ? 'மாமரம்' : system.startsWith('You translate') ? 'My dear son,\nI am well. The mango tree is full of fruit.\nWith love,\nAppa'
           : 'WORDS: The mango tree is full of fruit\nASK: Appa, who planted that tree?' } }] });
     }));
-    await t.prepareStory(db, id);
+    await t.prepareStory(db, f.appa, id);
     const open = await t.openStory(db, f.kavi, f.id, id);
     expect(open.own).toMatchObject({ language: 'Tamil', words: LETTER, audio: `/api/plants/${f.id}/stories/${id}/own` });
     expect(open.other).toMatchObject({ language: 'English', question: 'Appa, who planted that tree?', audio: `/api/plants/${f.id}/stories/${id}/reading` });

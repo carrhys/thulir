@@ -143,13 +143,13 @@ export const POST = (req: Request, ctx: Ctx) =>
       if (c === 'page' && !d) return json(await t.readPage(db, device, b, body, photo));
       if (c === 'letters' && !d) {
         const made = await t.addLetter(db, device, b, body, photo);
-        after(() => t.prepareStory(db, made.id));
+        after(() => t.prepareStory(db, device, made.id));
         return json(made, 201);
       }
       if (c === 'stories' && !d) {
         const made = await t.addStory(db, device, b, body, voice);
         // The English is made ready while the storyteller puts the phone down.
-        after(() => t.prepareStory(db, made.id));
+        after(() => t.prepareStory(db, device, made.id));
         return json(made, 201);
       }
       if (c === 'stories' && d) {
@@ -157,7 +157,7 @@ export const POST = (req: Request, ctx: Ctx) =>
         if (e === 'write') return json(await t.writeOut(db, device, b, d));
         if (e === 'words') {
           const done = await t.editWords(db, device, b, d, body);
-          after(() => t.prepareStory(db, d));
+          after(() => t.prepareStory(db, device, d));
           return json(done);
         }
         if (e === 'translate') return json(await t.translate(db, device, b, d));

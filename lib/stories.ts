@@ -324,10 +324,12 @@ export async function correct(db: Db, device: string, plantId: string, storyId: 
 }
 
 /** Runs after a story is saved, so the first listener does not wait. Whatever fails here is tried again when they ask. */
-export async function prepareStory(db: Db, storyId: string) {
+export async function prepareStory(db: Db, device: string, storyId: string) {
   try {
     const story = await one<StoryRow>(db, `select ${COLUMNS} from stories s where s.id = $1`, [storyId]);
     if (!story?.words || !sarvam.sarvamIsLive()) return;
+    // Every edit makes a story ready again, so it counts like any other use of Sarvam.
+    await spendAiCall(db, device);
     if (!story.title) {
       const title = await sarvam.titleFor(story.words).catch(() => null);
       if (title) await db.query('update stories set title = $2 where id = $1 and words = $3', [story.id, title, story.words]);
